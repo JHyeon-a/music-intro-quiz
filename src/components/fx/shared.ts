@@ -127,7 +127,7 @@ export function useFxKeyframes(): void {
 
 /**
  * 캔버스 버퍼를 보이는 크기(CSS px) × DPR로 맞춘다. 같은 크기면 건드리지 않는다(지우지 않음).
- * 화면 전체 고정 캔버스용 — 스크롤바를 뺀 실제 표시 크기를 쓴다.
+ * 캔버스의 실제 표시 크기(스크롤바 제외)를 쓰므로 화면 전체 고정 캔버스에도, 부모를 채우는 캔버스에도 맞는다.
  */
 export function fitCanvasToViewport(canvas: HTMLCanvasElement): { w: number; h: number; dpr: number } {
   const dpr = clamp(window.devicePixelRatio || 1, 1, 3)

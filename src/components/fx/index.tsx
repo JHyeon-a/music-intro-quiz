@@ -1,7 +1,7 @@
 /**
  * 배경·연출 효과 모음.
  * - PixelSnow / TwinkleStars / Garland / NightSky: 부모(relative) 안을 채우는 장식 배경
- * - Fireworks: 우승 화면 불꽃놀이 (화면 전체 캔버스)
+ * - Fireworks: 우승 화면 불꽃놀이 (화면 전체 캔버스, portal={false}면 부모를 채움)
  * - PixelWipe: 픽셀 블록 화면 전환
  * - burstConfetti: 정답 공개 꽃가루
  * 모두 움직임 줄이기 설정을 따른다.

@@ -6,6 +6,12 @@ import { FX_COLORS, fitCanvasToViewport } from './shared'
 export interface FireworksProps {
   /** true인 동안 계속 터진다. false가 되면 새로 쏘지 않고 남은 불꽃이 사라지면 멈춘다. */
   active: boolean
+  /**
+   * true(기본): body로 옮긴 화면 전체 고정 캔버스(z-60).
+   * false: 그 자리에 `absolute inset-0`으로 그려 위치가 있는 부모 크기에 맞춘다
+   * → 덮개(오버레이)의 어두운 배경과 내용 사이에 끼워 넣을 수 있다.
+   */
+  portal?: boolean
   className?: string
 }
 
@@ -225,8 +231,11 @@ function drawStatic(ctx: CanvasRenderingContext2D, cell: number) {
   ctx.globalAlpha = 1
 }
 
-/** 픽셀 불꽃놀이 (캔버스, 화면 전체 덮개 z-60, 클릭 통과). 우승 화면에서 쓴다. 움직임 줄이기면 정지 반짝임. */
-export function Fireworks({ active, className = '' }: FireworksProps) {
+/**
+ * 픽셀 불꽃놀이 (캔버스, 클릭 통과). 우승 화면에서 쓴다. 움직임 줄이기면 정지 반짝임.
+ * 기본은 화면 전체 덮개(z-60), portal={false}면 부모(relative·absolute·fixed) 안을 채운다.
+ */
+export function Fireworks({ active, portal = true, className = '' }: FireworksProps) {
   const reduce = useReducedMotion()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const simRef = useRef<Sim>({ rockets: [], sparks: [], flashes: [], nextLaunch: 0 })
@@ -245,6 +254,16 @@ export function Fireworks({ active, className = '' }: FireworksProps) {
       gw = canvas.width / cell
       gh = canvas.height / cell
     }
+    /** 크기 변화 감시: 창 크기 + (제자리 모드면) 부모를 따라 바뀌는 캔버스 자체의 크기 */
+    const watchSize = (onResize: () => void) => {
+      window.addEventListener('resize', onResize)
+      const ro = !portal && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null
+      ro?.observe(canvas)
+      return () => {
+        window.removeEventListener('resize', onResize)
+        ro?.disconnect()
+      }
+    }
 
     if (reduce) {
       sim.rockets.length = 0
@@ -260,8 +279,7 @@ export function Fireworks({ active, className = '' }: FireworksProps) {
         }
       }
       paint()
-      window.addEventListener('resize', paint)
-      return () => window.removeEventListener('resize', paint)
+      return watchSize(paint)
     }
 
     // 쉬는 동안엔 버퍼를 1px로 줄여 메모리를 돌려준다 (크기를 바꾸면 내용도 지워진다)
@@ -277,7 +295,11 @@ export function Fireworks({ active, className = '' }: FireworksProps) {
     }
 
     measure()
-    window.addEventListener('resize', measure)
+    let unwatch: (() => void) | null = watchSize(measure)
+    const stopWatching = () => {
+      unwatch?.()
+      unwatch = null
+    }
     if (active) sim.nextLaunch = Math.min(sim.nextLaunch, 0.05)
 
     let raf = 0
@@ -306,25 +328,27 @@ export function Fireworks({ active, className = '' }: FireworksProps) {
       if (busy()) {
         raf = requestAnimationFrame(frame)
       } else {
-        window.removeEventListener('resize', measure)
+        stopWatching()
         release()
       }
     }
     raf = requestAnimationFrame(frame)
     return () => {
       if (raf) cancelAnimationFrame(raf)
-      window.removeEventListener('resize', measure)
+      stopWatching()
     }
-  }, [active, reduce])
+  }, [active, reduce, portal])
 
-  // 화면 전체를 덮어야 하므로 transform이 걸린 조상과 상관없게 body로 옮긴다
-  if (typeof document === 'undefined') return null
-  return createPortal(
+  const canvas = (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-[60] h-full w-full ${className}`}
-    />,
-    document.body,
+      className={`pointer-events-none ${portal ? 'fixed z-[60]' : 'absolute'} inset-0 h-full w-full ${className}`}
+    />
   )
+  // 제자리 모드: 부모의 쌓임 순서를 따른다 (부모 배경 위, 뒤에 오는 내용 아래)
+  if (!portal) return canvas
+  // 화면 전체를 덮어야 하므로 transform이 걸린 조상과 상관없게 body로 옮긴다
+  if (typeof document === 'undefined') return null
+  return createPortal(canvas, document.body)
 }

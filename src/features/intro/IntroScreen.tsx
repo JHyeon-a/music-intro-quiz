@@ -4,18 +4,19 @@
  *  2) 루돌프가 산타 썰매를 끌고 왼쪽 → 오른쪽으로 날아가며 금빛 반짝이를 남긴다.
  *  3) "인트로 퀴즈"가 한 글자씩 떨어져 통통 튀며 착지, CHRISTMAS EDITION 타자 효과.
  *  4) PRESS START 깜빡임.
- * 연출 중 아무 키·클릭 → 바로 마지막 장면. 마지막 장면에서 Enter·Space·클릭 → 픽셀 전환 후 onDone.
- * 움직임 줄이기 설정이면 처음부터 마지막 장면을 보여주고, START는 바로 onDone.
+ * 연출 중 아무 키·클릭 → 바로 마지막 장면. 마지막 장면에서 Enter·Space·클릭 → 효과음 + onDone 한 번.
+ * (메뉴로 넘어가는 픽셀 전환은 화면이 바뀌어도 남아 있는 App이 맡는다)
+ * 움직임 줄이기 설정이면 처음부터 마지막 장면을 보여준다.
  */
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { motion, useReducedMotion, type Easing } from 'motion/react'
-import { PixelSnow, PixelWipe, TwinkleStars } from '../../components/fx'
+import { PixelSnow, TwinkleStars } from '../../components/fx'
 import { PixelSprite, SPRITES, type Sprite } from '../../components/pixel'
 import { playSfx } from '../../lib/sfx'
 import { TITLE_SHADOW, TownSkyline } from './scenery'
 
 export interface IntroScreenProps {
-  /** START를 누르면(전환 블록이 화면을 다 덮은 순간) 호출 → 메뉴로 */
+  /** START를 누르면 딱 한 번 호출 → App이 픽셀 전환과 함께 메뉴로 넘긴다 */
   onDone: () => void
 }
 
@@ -50,6 +51,13 @@ const steps =
 
 /** 썰매 배율·높이는 화면 크기에 맞춰 정한다 */
 const viewport = () => ({ w: window.innerWidth, h: window.innerHeight })
+
+/**
+ * 썰매 픽셀 배율: 화면 너비 256px마다 1배 (1280px 이상이면 5배, 좁은 화면은 2배).
+ * 낮고 넓은 창에서는 높이에 맞춰 줄여 하늘을 가리지 않게 한다. 픽셀이 또렷하게 정수로만.
+ */
+const sleighScale = ({ w, h }: { w: number; h: number }) =>
+  Math.min(5, Math.max(2, Math.floor(Math.min(w / 256, h / 140))))
 
 /* ------------------------------------------------------------------ */
 /* 제목                                                                */
@@ -198,7 +206,7 @@ interface SleighFlightProps {
   scale: number
   /** 비행 시간 (초) */
   duration: number
-  /** 출발·도착 높이 (무대 높이 비율, 썰매 윗변 기준) */
+  /** 출발·도착 높이 (무대 높이 비율, 썰매 묶음 가운데 기준 → 배율이 달라도 같은 길로 난다) */
   from: number
   to: number
   /** 가운데쯤에서 더 솟는 정도 (무대 높이 비율) */
@@ -239,9 +247,9 @@ function SleighFlight({ scale, duration, from, to, arc, sparkle, onDone }: Sleig
       if (startAt < 0) startAt = now
       const p = Math.min(1, (now - startAt) / (duration * 1000))
       const x = Math.round(-gw - 16 + (W + gw + 32) * p)
-      // 비스듬히 솟아오르는 호 + 한 칸씩 위아래로 출렁
+      // 비스듬히 솟아오르는 호 + 한 칸씩 위아래로 출렁 (호는 무대 크기, 출렁임·반짝이는 배율에 비례)
       const bob = Math.round(Math.sin(p * Math.PI * 10)) * scale
-      const y = Math.round(H * (from + (to - from) * p) - Math.sin(Math.PI * p) * H * arc) + bob
+      const y = Math.round(H * (from + (to - from) * p) - Math.sin(Math.PI * p) * H * arc - gh / 2) + bob
       group.style.transform = `translate3d(${x}px, ${y}px, 0)`
       if (sparkle && now - lastSpark > 35 && x > -gw / 2 && x < W) {
         lastSpark = now
@@ -303,7 +311,8 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
   const [skipped, setSkipped] = useState(reduce)
   /** 움직임 줄이기면 언제나 마지막 장면 */
   const phase: Phase = reduce ? FINAL : rawPhase
-  const [wiping, setWiping] = useState(false)
+  /** START를 눌러 메뉴로 넘어가는 중 (App의 전환 효과가 덮는 동안 화면은 잠깐 더 남아 있다) */
+  const [started, setStarted] = useState(false)
   const [introFlown, setIntroFlown] = useState(false)
   /** 마지막 장면에서 가끔 멀리 지나가는 썰매 */
   const [idleRun, setIdleRun] = useState(0)
@@ -314,14 +323,11 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
 
   const startRef = useRef<HTMLButtonElement>(null)
   const startedRef = useRef(false)
-  const doneRef = useRef(false)
   const onDoneRef = useRef(onDone)
-  const reduceRef = useRef(reduce)
 
   useEffect(() => {
     onDoneRef.current = onDone
-    reduceRef.current = reduce
-  }, [onDone, reduce])
+  }, [onDone])
 
   // 타임라인 진행
   useEffect(() => {
@@ -330,37 +336,30 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
     return () => timers.forEach((t) => window.clearTimeout(t))
   }, [instant])
 
-  const finish = useCallback(() => {
-    if (doneRef.current) return
-    doneRef.current = true
-    onDoneRef.current()
-  }, [])
-
   const skip = useCallback(() => {
     setSkipped(true)
     setPhase(FINAL)
   }, [])
 
+  /** 시작: 효과음 + onDone을 딱 한 번 (전환 효과는 App이 맡는다) */
   const start = useCallback(() => {
     if (startedRef.current) return
     startedRef.current = true
+    setStarted(true)
     playSfx('start')
-    if (reduceRef.current) finish()
-    else setWiping(true)
-  }, [finish])
-
-  // 전환 효과가 onCovered를 못 부르는 경우를 대비한 안전장치
-  useEffect(() => {
-    if (!wiping) return
-    const t = window.setTimeout(finish, 1800)
-    return () => window.clearTimeout(t)
-  }, [wiping, finish])
+    onDoneRef.current()
+  }, [])
 
   // 키보드: 연출 중엔 아무 키나 건너뛰기, 마지막 장면에선 Enter·Space로 시작
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || MODIFIER_KEYS.has(e.key)) return
       const activation = e.key === 'Enter' || e.key === ' '
+      if (startedRef.current) {
+        // 이미 시작함: 메뉴로 넘어가는 동안 누르거나 누르고 있는 키는 아무것도 하지 않는다
+        if (activation) e.preventDefault()
+        return
+      }
       if (!final) {
         // 건너뛰자마자 START에 초점이 가므로, 같은 Enter가 START까지 눌러 버리지 않게 막는다.
         // (건너뛰기 버튼 위에서 누른 Enter는 그대로 두어 바로 시작)
@@ -384,7 +383,7 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
 
   // 마지막 장면에서 가끔 썰매가 달 앞을 지나간다
   useEffect(() => {
-    if (!final || reduce || idleFlying || wiping) return
+    if (!final || reduce || idleFlying || started) return
     const t = window.setTimeout(
       () => {
         setIdleRun((n) => n + 1)
@@ -393,7 +392,7 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
       idleRun === 0 ? 6000 : 13000,
     )
     return () => window.clearTimeout(t)
-  }, [final, reduce, idleFlying, wiping, idleRun])
+  }, [final, reduce, idleFlying, started, idleRun])
 
   const onStageClick = () => {
     if (final) start()
@@ -406,8 +405,9 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
   }
 
   const vp = viewport()
-  const introScale = vp.w >= 1024 ? 3 : 2
-  const idleScale = vp.w >= 1024 ? 2 : 1
+  const introScale = sleighScale(vp)
+  /** 마지막 장면의 썰매는 멀리 지나가므로 절반쯤 */
+  const idleScale = Math.max(1, Math.round(introScale / 2))
   const sky = phase >= 1
 
   return (
@@ -439,8 +439,8 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
           key="intro"
           scale={introScale}
           duration={vp.w < 640 ? 3 : 3.4}
-          from={0.3}
-          to={0.1}
+          from={0.34}
+          to={0.14}
           arc={0.12}
           sparkle
           onDone={() => setIntroFlown(true)}
@@ -451,8 +451,8 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
           key={`idle-${idleRun}`}
           scale={idleScale}
           duration={vp.w < 640 ? 5.5 : 7}
-          from={0.17}
-          to={0.13}
+          from={0.2}
+          to={0.16}
           arc={0.05}
           sparkle
           onDone={() => setIdleFlying(false)}
@@ -514,7 +514,7 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
       </div>
 
       {/* 건너뛰기 (마우스 사용자용) */}
-      {!final && !wiping && (
+      {!final && !started && (
         <button
           type="button"
           onClick={onButtonStart}
@@ -532,8 +532,6 @@ export function IntroScreen({ onDone }: IntroScreenProps) {
           'transition-opacity duration-500 ease-[steps(4,end)]',
         )} ${sky ? 'opacity-0' : 'opacity-100'}`}
       />
-
-      <PixelWipe playing={wiping} onCovered={finish} />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { PixelWipe } from './components/fx'
 import { Toaster } from './components/ui'
 import { AnswerSheetScreen } from './features/answers/AnswerSheetScreen'
 import { CloudDialog } from './features/cloud/CloudDialog'
@@ -12,11 +13,13 @@ import { SongsScreen } from './features/songs/SongsScreen'
 import { useUi, type View } from './store/ui'
 import { isAudienceWindow } from './sync/role'
 
+/** START → 픽셀 블록 전환과 함께 메뉴로 (움직임 줄이기면 바로) */
+const introDone = () => useUi.getState().transitionTo('menu')
+
 function ScreenFor({ view }: { view: View }) {
-  const go = useUi((s) => s.go)
   switch (view) {
     case 'intro':
-      return <IntroScreen onDone={() => go('menu')} />
+      return <IntroScreen onDone={introDone} />
     case 'menu':
       return <MenuScreen />
     case 'game':
@@ -34,6 +37,7 @@ function ScreenFor({ view }: { view: View }) {
 
 function MainApp() {
   const view = useUi((s) => s.view)
+  const wipe = useUi((s) => s.wipe)
   const reduce = useReducedMotion()
   return (
     <>
@@ -50,6 +54,12 @@ function MainApp() {
       </AnimatePresence>
       <CloudDialog />
       <Toaster />
+      {/* 화면 전환 블록: 화면이 바뀌어도 남아 있도록 앱 맨 위에 둔다 (store/ui.ts transitionTo) */}
+      <PixelWipe
+        playing={wipe}
+        onCovered={() => useUi.getState().commitTransition()}
+        onDone={() => useUi.getState().endTransition()}
+      />
     </>
   )
 }

@@ -8,6 +8,11 @@ export interface PixelSnowProps {
    * 좁은 화면에서는 밀도가 비슷하도록 최대 절반까지 줄인다. 화면보다 긴 영역은 같은 밀도로 이어 붙인다.
    */
   count?: number
+  /**
+   * true면 부모 대신 화면(뷰포트)에 고정된 층으로 깐다 → 페이지가 아무리 길어도 눈은 화면 한 장 분량뿐.
+   * 고정 층은 부모의 overflow로 잘리지 않으므로 화면 전체를 덮는 배경(NightSky 등)에서만 쓴다.
+   */
+  fixed?: boolean
   className?: string
 }
 
@@ -57,11 +62,12 @@ function makeFlakes(n: number, seed: number): Flake[] {
 }
 
 /**
- * 네모난 픽셀 눈이 내리는 배경. 부모가 position: relative여야 한다. 움직임 줄이기면 정지.
+ * 네모난 픽셀 눈이 내리는 배경. 부모가 position: relative여야 한다(fixed면 화면 기준). 움직임 줄이기면 정지.
  * 눈은 "화면 한 장 높이"의 띠 안에서 떨어지고, 영역이 더 길면 띠를 이어 붙인다.
  * → 목록이 늘어 페이지 높이가 바뀌어도 이미 내리던 눈이 튀지 않는다.
+ * 길게 스크롤되는 화면 배경에는 fixed를 써서 띠가 늘지 않게 한다(눈송이·애니메이션 수 고정).
  */
-export function PixelSnow({ count = 40, className = '' }: PixelSnowProps) {
+export function PixelSnow({ count = 40, fixed = false, className = '' }: PixelSnowProps) {
   useFxKeyframes()
   const reduce = useReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
@@ -77,7 +83,11 @@ export function PixelSnow({ count = 40, className = '' }: PixelSnowProps) {
   )
 
   return (
-    <div ref={ref} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}>
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className={`pointer-events-none ${fixed ? 'fixed' : 'absolute'} inset-0 overflow-hidden ${className}`}
+    >
       {layers.map((flakes, k) => (
         <div key={k} className="absolute inset-x-0" style={{ top: k * band, height: band }}>
           {flakes.slice(0, perBand).map((f, i) => {

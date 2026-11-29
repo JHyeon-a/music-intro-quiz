@@ -46,6 +46,13 @@ function sfx(name: SfxName) {
   if (useUi.getState().soundOn) playSfx(name)
 }
 
+/** 초점 있는 버튼을 누르는 키 */
+const isActivationKey = (key: string) => key === 'Enter' || key === ' '
+
+/** 글자를 입력하는 칸인지 (여기서 누른 키는 메뉴가 건드리지 않는다) */
+const isTypingTarget = (target: EventTarget | null) =>
+  !!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
+
 /** 커서가 좌우로 한 칸씩 들썩이는 끊기는 이징 */
 const nudgeEase: Easing = (t: number) => (t < 0.5 ? 0 : 1)
 
@@ -346,9 +353,16 @@ export function MenuScreen() {
   // ↑/↓/Home/End: 초점이 메뉴 밖(빈 곳)에 있어도 메뉴를 움직인다. 창이 열려 있거나 입력 중이면 무시.
   const onWindowKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+    if (isTypingTarget(e.target)) return
+    // 누르고 있는 Enter·Space의 반복 입력으로는 버튼을 누르지 않는다 (메뉴 위의 창 안에서도).
+    // 시작 화면에서 키를 누른 채로 넘어와도 초점 받은 메뉴 항목이 저절로 실행되지 않고,
+    // 꾹 누른 Enter가 '게임 시작' → 모드 고르기 창까지 이어서 누르지도 않는다.
+    // (Space는 keydown을 막아야 버튼이 눌린 상태가 되지 않아 keyup의 클릭도 생기지 않는다)
+    if (isActivationKey(e.key) && e.repeat) {
+      e.preventDefault()
+      return
+    }
     if (document.querySelector('[aria-modal="true"]')) return
-    const target = e.target as HTMLElement | null
-    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()
@@ -369,11 +383,6 @@ export function MenuScreen() {
         sfx('select')
         break
       case 'Enter': {
-        // 시작 화면에서 Enter를 누른 채로 넘어와도 메뉴 항목이 저절로 실행되지 않게
-        if (e.repeat) {
-          e.preventDefault()
-          break
-        }
         const focused = document.activeElement
         if (!focused || focused === document.body) {
           e.preventDefault()
@@ -391,6 +400,26 @@ export function MenuScreen() {
     const onKey = (e: KeyboardEvent) => keyHandler.current(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // 메뉴가 열린 뒤 새로 누른 Enter·Space만 실행으로 친다. 메뉴가 뜨기 전부터 누르고 있던 키
+  // (시작 화면의 START 키)는 떼어도 초점 받은 항목을 누르지 않게 keyup을 막는다 (Firefox는 keyup에서 클릭).
+  useEffect(() => {
+    const pressedHere = new Set<string>()
+    const onDown = (e: KeyboardEvent) => {
+      if (isActivationKey(e.key) && !e.repeat) pressedHere.add(e.key)
+    }
+    const onUp = (e: KeyboardEvent) => {
+      if (!isActivationKey(e.key)) return
+      const fresh = pressedHere.delete(e.key)
+      if (!fresh && !isTypingTarget(e.target)) e.preventDefault()
+    }
+    window.addEventListener('keydown', onDown, true)
+    window.addEventListener('keyup', onUp, true)
+    return () => {
+      window.removeEventListener('keydown', onDown, true)
+      window.removeEventListener('keyup', onUp, true)
+    }
   }, [])
 
   /** 마우스가 메뉴를 떠나면 커서를 초점 있는 항목으로 되돌린다 */
