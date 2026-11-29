@@ -75,18 +75,20 @@
 4. **저장하기** 탭에서 코드(예: `hyeona-xmas`)와 비밀번호를 넣고 저장해요. "새로 저장했어요"가 나오면 성공이에요.
 5. 다른 브라우저나 시크릿 창에서 **불러오기** 탭으로 같은 코드와 비밀번호를 넣어 보세요. 곡 목록이 그대로 나오면 끝이에요.
 
-## 6. (배포할 때) Vercel에 환경 변수 등록하기
+## 6. (배포할 때) GitHub Pages에 값 등록하기
 
 `.env.local` 은 내 컴퓨터에만 있어서, 배포한 사이트에는 따로 넣어 줘야 해요.
+이 저장소는 `main`에 push할 때마다 GitHub Actions(`.github/workflows/deploy.yml`)가 빌드해서 GitHub Pages로 올려요.
 
-1. Vercel 대시보드에서 이 프로젝트를 열고 **Settings → Environment Variables** 로 가요.
-2. 아래 두 개를 추가해요. Environment는 **Production** 과 **Preview** 를 모두 체크해요.
+1. GitHub 저장소에서 **Settings → Secrets and variables → Actions** 로 가요.
+2. **Variables** 탭(Secrets 아님)에서 **New repository variable** 로 두 개를 추가해요.
    - `VITE_SUPABASE_URL` = Project URL
    - `VITE_SUPABASE_PUBLISHABLE_KEY` = Publishable key
-3. **Deployments** 탭에서 최근 배포의 `⋯` 메뉴 → **Redeploy** 를 눌러요.
-   (값은 빌드할 때 앱에 들어가기 때문에, 등록만 하고 다시 배포하지 않으면 반영되지 않아요.)
+   (publishable 키는 원래 브라우저에 공개되는 값이라 Variables에 둬도 괜찮아요. secret 키는 어디에도 넣지 마세요.)
+3. **Actions** 탭 → 왼쪽 **Deploy to GitHub Pages** → 오른쪽 **Run workflow** 를 눌러 다시 배포해요.
+   (값은 빌드할 때 앱에 들어가기 때문에, 등록만 하고 다시 배포하지 않으면 반영되지 않아요. 다음 push 때도 자동으로 들어가요.)
 
-Netlify 같은 다른 곳도 똑같이 "환경 변수 등록 → 다시 배포" 하면 돼요.
+Vercel·Netlify 같은 다른 곳에 올릴 때도 똑같이 "환경 변수 등록 → 다시 배포" 하면 돼요.
 
 > 암호화 기능은 **https 주소**나 **localhost** 에서만 켜져요. 휴대폰에서 `http://192.168.x.x:5173` 처럼 열면
 > "https 주소에서만 쓸 수 있어요"가 떠요. 배포한 https 주소로 열면 돼요.
