@@ -6,6 +6,7 @@ import { useLibrary } from '../../store/library'
 
 /** "▶ 2팀 차례" 표시 */
 export interface TurnBannerProps {
+  /** lg: 게임 화면 창(TV). 크기가 화면 높이(vh)를 따라간다. */
   size?: 'md' | 'lg'
   className?: string
 }
@@ -27,14 +28,19 @@ export function TurnBanner({ size = 'md', className = '' }: TurnBannerProps) {
         transition={{ type: 'spring', stiffness: 520, damping: 26 }}
         className={[
           'inline-flex min-w-0 max-w-full items-center bg-berry-500 px-frame px-frame-berry',
-          lg ? 'gap-4 py-2 pl-3 pr-6' : 'gap-3 py-1.5 pl-2 pr-4',
+          lg ? 'gap-[0.9vw] py-[0.8vh] pl-[0.6vw] pr-[1.4vw]' : 'gap-3 py-1.5 pl-2 pr-4',
         ].join(' ')}
       >
-        <PixelSprite sprite={SPRITES.rudolphHead} scale={lg ? 4 : 3} fps={2} />
+        <PixelSprite
+          sprite={SPRITES.rudolphHead}
+          scale={lg ? 4 : 3}
+          fps={2}
+          className={lg ? 'h-[5.4vh] w-auto' : undefined}
+        />
         <p
           className={[
             'flex min-w-0 items-baseline font-pixel pixel-crisp leading-tight text-cream',
-            lg ? 'gap-3 text-2xl sm:text-3xl' : 'gap-2 text-lg sm:text-xl',
+            lg ? 'gap-[0.7vw] text-[length:clamp(1.25rem,3.4vh,2.5rem)]' : 'gap-2 text-lg sm:text-xl',
           ].join(' ')}
         >
           <span aria-hidden="true" className="shrink-0 animate-blink text-gold-300">

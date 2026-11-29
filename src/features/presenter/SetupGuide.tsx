@@ -79,7 +79,7 @@ export function SetupGuide({ connected, onOpen }: SetupGuideProps) {
             TV에 게임 화면 띄우기
           </h2>
           <p className="mt-1 text-sm text-mist-300">
-            게임판·문제·음악은 TV 창에서, 정답과 진행 버튼은 이 노트북 화면에서 다뤄요.
+            게임판·문제·음악은 게임 화면(TV)에서, 정답과 진행 버튼은 이 노트북 화면에서 다뤄요.
           </p>
         </div>
       </div>

@@ -11,6 +11,8 @@ import { cellInfo, closeEffect, pointsForTier } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
 import { usePlayerStatus } from '../../../store/playerStatus'
 import { toast } from '../../../store/ui'
+import { usePresenterConnection } from '../../presenter/connectionStore'
+import { undoLastScore } from '../screen/gameCommands'
 import { PlayerBar } from './PlayerBar'
 import { CheckIcon, CloseIcon, ToStartIcon } from './pixelIcons'
 import { useQuestionShortcuts } from './useQuestionShortcuts'
@@ -21,6 +23,9 @@ export interface QuestionControlsProps {
   /** single: 한 화면 모드 문제 창 안, presenter: 진행자 화면 */
   variant: 'single' | 'presenter'
 }
+
+/** 진행자 화면에서 게임 화면(TV) 창의 상태: 연결 안 됨 / 연결됐지만 클릭 전 / 준비됨 (한 화면 모드는 늘 ok) */
+type TvLink = 'off' | 'unarmed' | 'ok'
 
 /** 결과가 나온 뒤 저절로 다음 문제로 넘어가기까지 */
 const AUTO_NEXT_MS = 2800
@@ -38,11 +43,18 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const songs = useLibrary((s) => s.songs)
   const usedSongIds = useGame((s) => s.usedSongIds)
   const result = useGame((s) => s.current?.result ?? null)
+  const tvConnected = usePresenterConnection((s) => s.connected)
+  const tvArmed = usePresenterConnection((s) => s.armed)
   const rootRef = useRef<HTMLDivElement>(null)
   const [confirmClose, setConfirmClose] = useState(false)
 
+  /**
+   * 진행자 화면: 게임 화면 창이 연결되고 한 번 클릭돼야 TV에서 소리가 난다.
+   * 그 전에는 재생·이동 버튼을 막는다 (소리 없이 점수 단계만 내려가지 않게). 정답 공개·맞힌 팀은 그대로 쓸 수 있다.
+   */
+  const tv: TvLink = !presenter ? 'ok' : !tvConnected ? 'off' : !tvArmed ? 'unarmed' : 'ok'
   const song = view?.song ?? null
-  const canPlay = open && !!song && ready && error == null
+  const canPlay = open && !!song && tv === 'ok' && ready && error == null
   const genreId = view?.q.genreId
   const eraId = view?.q.eraId
   const remaining = useMemo(
@@ -54,6 +66,8 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   const explainBlocked = () => {
     if (!song) toast('곡 정보를 찾을 수 없어요. 다른 곡을 뽑아 주세요.', 'error')
+    else if (tv === 'off') toast('게임 화면 창과 연결되지 않았어요. 게임 화면을 열어 주세요.')
+    else if (tv === 'unarmed') toast('게임 화면 창을 한 번 클릭해 주세요. 그래야 TV에서 소리가 나요.')
     else if (error != null) toast('이 영상은 재생할 수 없어요. 다른 곡을 뽑아 주세요.', 'error')
     else if (presenter) toast('게임 화면 창의 플레이어를 기다리고 있어요.')
     else toast('플레이어를 준비하고 있어요. 잠시만 기다려 주세요.')
@@ -113,8 +127,21 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     useGame.getState().dismissQuestion()
   }
 
+  /** 결과 창의 되돌리기: 이 문제의 정답 처리만 되돌린다 (그 뒤에 점수를 직접 고쳤으면 그것부터 위쪽 되돌리기로) */
   const undo = () => {
-    if (useGame.getState().undo()) playSfx('select')
+    const g = useGame.getState()
+    const last = g.history[g.history.length - 1]
+    if (!g.current?.result || !last || last.kind !== 'answer' || last.songId !== g.current.songId) {
+      playSfx('error')
+      toast(
+        presenter
+          ? '이 문제 뒤에 바뀐 점수가 있어요. 위쪽 되돌리기로 하나씩 되돌려 주세요.'
+          : '이 문제 뒤에 바뀐 점수가 있어요. 문제를 닫고 위쪽 되돌리기로 하나씩 되돌려 주세요.',
+      )
+      return
+    }
+    // 되돌린 내용을 알려 준다 ("1팀 정답(+300점)을 되돌렸어요")
+    undoLastScore()
   }
 
   const requestClose = useCallback(() => {
@@ -177,7 +204,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   return (
     <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
-      {presenter && <PresenterStrip view={view} />}
+      {presenter && <PresenterStrip view={view} live={tv === 'ok'} />}
 
       <ClipButtons view={view} big={presenter} canPlay={canPlay} onPlay={playClip} />
 
@@ -187,6 +214,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
           <div className="min-w-0 flex-1 basis-48">
             <StatusLine
               presenter={presenter}
+              tv={tv}
               missing={!song}
               error={error}
               ready={ready}
@@ -280,7 +308,8 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
   const time = usePlayerStatus((s) => s.time)
   const clipEnd = usePlayerStatus((s) => s.clipEnd)
   const start = view.song?.start ?? 0
-  const playing = state === 'playing' || state === 'buffering'
+  // 재생할 수 없을 때(게임 화면 창 연결 끊김 등)는 남아 있는 지난 상태로 재생 표시를 하지 않는다
+  const playing = canPlay && (state === 'playing' || state === 'buffering')
   const playingIndex =
     playing && clipEnd != null ? view.clips.findIndex((c) => Math.abs(start + c.seconds - clipEnd) < 0.05) : -1
   const cols = Math.max(1, Math.min(view.clips.length, 4))
@@ -355,6 +384,7 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
 
 interface StatusLineProps {
   presenter: boolean
+  tv: TvLink
   missing: boolean
   error: number | null
   ready: boolean
@@ -362,11 +392,21 @@ interface StatusLineProps {
   lowestPoints: number
 }
 
-function StatusLine({ presenter, missing, error, ready, willDrop, lowestPoints }: StatusLineProps) {
+function StatusLine({ presenter, tv, missing, error, ready, willDrop, lowestPoints }: StatusLineProps) {
   if (missing) {
     return (
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold text-cream">
         곡 정보를 찾을 수 없어요. ‘다른 곡 뽑기’로 바꿔 주세요.
+      </p>
+    )
+  }
+  if (tv !== 'ok') {
+    // 게임 화면 창이 준비되기 전에는 재생 버튼이 막혀 있는 이유를 알려 준다 (지난 플레이어 상태는 믿지 않는다)
+    return (
+      <p role="status" aria-live="polite" className="text-sm leading-relaxed text-gold-300">
+        {tv === 'off'
+          ? '게임 화면 창과 연결되면 재생할 수 있어요.'
+          : '게임 화면 창을 한 번 클릭하면 재생할 수 있어요.'}
       </p>
     )
   }
@@ -510,9 +550,10 @@ function ResultPanel({ view, big, held, onHold, onUndo, onNext }: ResultPanelPro
 /* 진행자 화면 전용                                                       */
 /* ------------------------------------------------------------------ */
 
-function PresenterStrip({ view }: { view: QuestionView }) {
+/** live: 게임 화면 창이 준비됨 (아니면 플레이어 상태가 오래된 것일 수 있어 "재생 중"을 띄우지 않는다) */
+function PresenterStrip({ view, live }: { view: QuestionView; live: boolean }) {
   const state = usePlayerStatus((s) => s.state)
-  const playing = state === 'playing' || state === 'buffering'
+  const playing = live && (state === 'playing' || state === 'buffering')
   const result = view.q.result
   const none = result?.teamId === 'none'
 
@@ -530,7 +571,7 @@ function PresenterStrip({ view }: { view: QuestionView }) {
           {result ? (none ? '0점' : `+${result.points}점`) : `${view.points}점`}
         </p>
       </div>
-      <Chip on={playing}>{playing ? '재생 중' : '멈춤'}</Chip>
+      <Chip on={playing}>{!live ? '게임 화면 대기' : playing ? '재생 중' : '멈춤'}</Chip>
     </div>
   )
 }

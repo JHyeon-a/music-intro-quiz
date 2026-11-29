@@ -36,8 +36,9 @@ function toggleFullscreen(): void {
 }
 
 /**
- * 관객용 게임 화면 (?screen=audience, 모니터/TV).
+ * 게임 화면 창 (?screen=audience, 모니터/TV).
  * 진행자 창의 상태를 받아 게임판·점수·문제를 크게 보여 주고, 이 창의 플레이어로 음악을 튼다.
+ * TV는 스크롤할 수 없으므로 화면 높이(h-dvh)에 딱 맞춘다: 크기는 vh 기준, 게임판 줄이 남은 높이를 나눠 갖는다.
  */
 export function AudienceScreen() {
   const [armed, setArmed] = useState(false)
@@ -61,23 +62,22 @@ export function AudienceScreen() {
 
   return (
     <div
-      className={`relative flex min-h-dvh select-none flex-col overflow-hidden bg-night-900 ${
+      className={`relative flex h-dvh select-none flex-col overflow-hidden bg-night-900 ${
         hideCursor ? 'cursor-none [&_*]:cursor-none!' : ''
       }`}
       onDoubleClick={armed ? toggleFullscreen : undefined}
     >
       <NightSky garland />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-8 px-8 pb-10 pt-14 xl:gap-10 xl:px-14">
-        <header className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6">
+      {/* 위쪽 여백: 전구 장식(h-7) 자리 */}
+      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1920px] flex-1 flex-col gap-[2.4vh] px-[3vw] pb-[3vh] pt-[max(2.25rem,4.5vh)]">
+        <header className="flex shrink-0 items-center justify-between gap-x-[3vw]">
           <GameTitle size="lg" />
-          <TurnBanner size="lg" />
+          <TurnBanner size="lg" className="min-w-0" />
           <TargetBadge size="lg" />
         </header>
-        <Scoreboard />
-        <div className="flex min-h-0 flex-1 flex-col justify-center">
-          <Board interactive={false} />
-        </div>
+        <Scoreboard layout="tv" className="shrink-0" />
+        <Board interactive={false} fill tv />
       </div>
 
       <QuestionLayer open={open} />
@@ -98,7 +98,7 @@ function QuestionLayer({ open }: { open: boolean }) {
   const duration = reduce ? 0 : 0.35
   return (
     <motion.div
-      className={`fixed inset-0 z-30 flex flex-col bg-night-950/90 ${open ? '' : 'pointer-events-none'}`}
+      className={`fixed inset-0 z-30 flex flex-col bg-night-950/92 ${open ? '' : 'pointer-events-none'}`}
       initial={false}
       animate={
         open

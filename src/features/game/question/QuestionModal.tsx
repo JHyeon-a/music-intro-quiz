@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { focusBoard } from '../board/boardFocus'
 import { QuestionControls } from './QuestionControls'
 import { QuestionStage } from './QuestionStage'
 import { isOtherDialogOpen } from './useQuestionShortcuts'
@@ -29,7 +30,7 @@ function popOrigin(prev: HTMLElement | null, pointer: (Point & { t: number }) | 
 /**
  * 한 화면 모드 문제 창. 항상 마운트해 두고(플레이어 유지), 문제가 없으면 숨긴다.
  * 문제가 열리면 누른 칸에서 픽셀처럼 튀어나오고, 첫 재생 버튼으로 포커스를 옮긴다.
- * 닫히면 원래 포커스(누른 칸)로 돌려준다.
+ * 닫히면 원래 포커스(누른 칸, 그 칸을 다 썼으면 다음 칸)로 돌려준다.
  */
 export function QuestionModal() {
   const { open, view } = useQuestionView()
@@ -110,7 +111,12 @@ export function QuestionModal() {
       // 포커스가 이미 다른 창(우승 화면 등)으로 옮겨 갔으면 건드리지 않는다
       const active = document.activeElement
       const focusWasHere = !active || active === document.body || panel.contains(active)
-      if (focusWasHere && prev && prev.isConnected && prev !== document.body) prev.focus({ preventScroll: true })
+      if (!focusWasHere) return
+      // 누른 칸은 곡을 다 쓰면 disabled가 되어 포커스를 받지 못하므로 게임판의 다음 칸으로
+      if (prev?.matches('[data-board-cell]')) focusBoard(prev)
+      else if (prev && prev.isConnected && prev !== document.body && !prev.matches(':disabled')) {
+        prev.focus({ preventScroll: true })
+      } else focusBoard()
     }
   }, [open])
 

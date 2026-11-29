@@ -64,7 +64,7 @@ export function NextTurnPanel() {
           진행 팁
         </h2>
         <ul className="mt-4 flex flex-col gap-3 text-sm leading-relaxed text-mist-300">
-          <Tip>칸을 누르면 TV 화면에 문제가 떠요. 정답은 이 화면에만 보여요.</Tip>
+          <Tip>칸을 누르면 게임 화면(TV)에 문제가 떠요. 정답은 이 화면에만 보여요.</Tip>
           <Tip>
             재생 버튼은 <span className="font-pixel pixel-crisp text-gold-300">{clipSummary(clips)}</span>이에요. 자유
             재생이나 위치 이동을 하면 가장 낮은 점수가 돼요.

@@ -3,7 +3,7 @@ import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { usePlayerStatus } from '../../../store/playerStatus'
 import { useQuestionView } from './useQuestionView'
 
-/** 진행자만 보는 정답 카드 (진행자 화면). 관객 화면에는 정답 공개 전까지 안 보인다. */
+/** 진행자만 보는 정답 카드 (진행자 화면). 게임 화면(TV)에는 정답 공개 전까지 안 보인다. */
 export function AnswerCard() {
   const { open, view } = useQuestionView()
   const ready = usePlayerStatus((s) => s.ready)
@@ -46,7 +46,7 @@ export function AnswerCard() {
             q.revealed ? 'bg-pine-500 text-cream' : 'bg-night-700 text-mist-300'
           }`}
         >
-          {q.revealed ? '관객에게 공개됨' : '관객에게 가려짐'}
+          {q.revealed ? '게임 화면에 공개됨' : '게임 화면에선 가려짐'}
         </span>
       </div>
 
@@ -64,7 +64,7 @@ export function AnswerCard() {
       </div>
 
       <p className="mt-4 text-sm text-mist-400">
-        {q.revealed ? '관객 화면에도 정답이 공개됐어요.' : '관객 화면에는 정답 공개 전까지 안 보여요.'}
+        {q.revealed ? '게임 화면에도 정답이 공개됐어요.' : '게임 화면에는 정답 공개 전까지 안 보여요.'}
       </p>
     </section>
   )

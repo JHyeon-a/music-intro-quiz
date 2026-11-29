@@ -19,6 +19,7 @@ import { useSongStock } from './screen/useSongStock'
 /**
  * 한 화면 모드 게임 화면 (view 'game').
  * 문제 창(QuestionModal)이 이 창의 유일한 플레이어 자리를 갖고 있으므로 항상 마운트해 둔다.
+ * 게임판은 남은 높이를 채운다 (1280×800 이상이면 스크롤 없이 한 화면, 더 낮으면 페이지가 스크롤된다).
  */
 export function GameScreen() {
   const { total, remaining } = useSongStock()
@@ -30,10 +31,10 @@ export function GameScreen() {
   }, [])
 
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-night-900">
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-night-900">
       <NightSky garland />
-      <div className="relative z-10 mx-auto max-w-[1280px] px-4 pb-14 pt-12 sm:px-8">
-        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 flex-col px-4 pb-6 pt-9 sm:px-8">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <GameTitle />
           <div className="flex flex-wrap items-center gap-4">
             <TargetBadge />
@@ -46,13 +47,13 @@ export function GameScreen() {
           </nav>
         </header>
 
-        <main className="mt-8 flex flex-col gap-8">
+        <main className="mt-4 flex flex-1 flex-col gap-4">
           {total === 0 ? (
             <EmptyLibrary />
           ) : (
             <>
-              <Scoreboard editable />
-              <Board interactive />
+              <Scoreboard editable layout="inline" className="shrink-0" />
+              <Board interactive fill />
               <BoardHint allUsed={remaining === 0} />
             </>
           )}
@@ -70,7 +71,7 @@ function BoardHint({ allUsed }: { allUsed: boolean }) {
   const clips = useLibrary((s) => s.settings.clips)
   const tiers = clipTiers(clips)
   return (
-    <div className="flex flex-col items-center gap-2 text-center">
+    <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
       {allUsed ? (
         <p className="font-pixel pixel-crisp text-base text-gold-300" role="status">
           모든 곡이 나왔어요. 새 게임으로 다시 시작할 수 있어요.

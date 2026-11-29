@@ -10,6 +10,7 @@ import { usePresenterSync } from '../../sync/useSync'
 import { Board } from '../game/Board'
 import { Scoreboard } from '../game/Scoreboard'
 import { WinnerOverlay } from '../game/WinnerOverlay'
+import { boardCellKey, focusBoard } from '../game/board/boardFocus'
 import { AnswerCard } from '../game/question/AnswerCard'
 import { QuestionControls } from '../game/question/QuestionControls'
 import { MenuButton, NewGameButton, UndoButton } from '../game/screen/GameActions'
@@ -18,19 +19,27 @@ import { ConnectionPill } from './ConnectionPill'
 import { NextTurnPanel } from './NextTurnPanel'
 import { SetupGuide, SyncUnsupported } from './SetupGuide'
 import { openAudienceWindow } from './audienceWindow'
+import { usePresenterConnection } from './connectionStore'
 
 const SYNC_SUPPORTED = isSyncSupported()
 
 /**
  * 진행자 화면 (view 'presenter', 노트북).
- * 게임판·문제·음악은 관객용 게임 화면 창(?screen=audience)이 보여 주고,
+ * 게임판·문제·음악은 게임 화면 창(?screen=audience, TV)이 보여 주고,
  * 이 창은 정답과 진행 버튼만 가진다. 플레이어(PlayerSlot)는 두지 않는다.
  */
 export function PresenterScreen() {
   const { connected, armed } = usePresenterSync()
   const ready = connected && armed
   const hasQuestion = useGame((s) => s.current != null)
+  const cellKey = useGame((s) => (s.current ? boardCellKey(s.current.genreId, s.current.eraId) : null))
   const go = useUi((s) => s.go)
+
+  // 진행 버튼(QuestionControls)이 게임 화면 창 준비 여부를 알 수 있게
+  useEffect(() => {
+    usePresenterConnection.setState({ connected, armed })
+  }, [connected, armed])
+  useEffect(() => () => usePresenterConnection.setState({ connected: false, armed: false }), [])
 
   useEffect(() => {
     const g = useGame.getState()
@@ -46,13 +55,26 @@ export function PresenterScreen() {
     }
   }, [])
 
-  // 누른 칸이 문제가 열리면서 버튼이 아니게 되어 포커스를 잃으면, 문제 진행 영역으로 옮겨 준다
+  /*
+   * 포커스 잃음 막기: 문제가 열리면 누른 칸이 버튼이 아니게 되므로 문제 진행 영역으로,
+   * 문제가 닫히면 진행 영역의 버튼이 사라지므로 게임판(방금 칸, 다 썼으면 다음 칸)으로 옮겨 준다.
+   */
   const asideRef = useRef<HTMLElement>(null)
+  const lastCellKey = useRef<string | null>(null)
+  const wasOpen = useRef(hasQuestion)
   useEffect(() => {
-    if (!hasQuestion) return
+    if (cellKey) lastCellKey.current = cellKey
+  }, [cellKey])
+  useEffect(() => {
+    const closed = wasOpen.current && !hasQuestion
+    wasOpen.current = hasQuestion
+    if (!hasQuestion && !closed) return
     const t = window.setTimeout(() => {
       const active = document.activeElement
-      if (!active || active === document.body) asideRef.current?.focus({ preventScroll: true })
+      if (active && active !== document.body) return
+      if (hasQuestion) asideRef.current?.focus({ preventScroll: true })
+      // 우승 화면 같은 다른 창이 떴으면 그 창에 맡긴다
+      else if (!document.querySelector('[aria-modal="true"]')) focusBoard(lastCellKey.current)
     }, 50)
     return () => window.clearTimeout(t)
   }, [hasQuestion])
@@ -121,7 +143,7 @@ export function PresenterScreen() {
         )}
 
         <section aria-label="점수판과 게임판" className="flex min-w-0 flex-col gap-7">
-          <Scoreboard editable compact />
+          <Scoreboard editable layout="compact" />
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 className="font-pixel pixel-crisp text-lg text-gold-400">게임판</h2>
@@ -140,7 +162,7 @@ export function PresenterScreen() {
                 <p className="px-frame px-frame-berry bg-night-800 px-4 py-3 text-sm leading-relaxed text-cream">
                   {SYNC_SUPPORTED
                     ? '게임 화면이 아직 준비되지 않아서 TV에서 음악이 나오지 않아요. 위 안내를 따라 주세요.'
-                    : '이 브라우저에서는 TV 화면으로 음악을 보낼 수 없어요. 한 화면 모드로 바꿔 주세요.'}
+                    : '이 브라우저에서는 게임 화면 창으로 음악을 보낼 수 없어요. 한 화면 모드로 바꿔 주세요.'}
                 </p>
               )}
               <AnswerCard />

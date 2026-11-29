@@ -9,7 +9,7 @@ import { pixelSteps } from './pixelEase'
 import { useQuestionView, type QuestionView } from './useQuestionView'
 
 export interface QuestionStageProps {
-  /** single: 한 화면 모드 문제 창 안, audience: 관객용 게임 화면 전체 */
+  /** single: 한 화면 모드 문제 창 안, audience: 게임 화면 창(TV) 전체 */
   variant: 'single' | 'audience'
 }
 
@@ -137,7 +137,7 @@ function StageHeader({ view, audience }: { view: QuestionView | null; audience: 
   )
 }
 
-/** 관객 화면: 몇 초까지 들었는지 단계 표시 */
+/** 게임 화면(TV): 몇 초까지 들었는지 단계 표시 */
 function ClipLadder({ view }: { view: QuestionView }) {
   return (
     <ol className="mt-[1.4vh] flex flex-wrap gap-[0.8vw]" aria-label="듣기 단계">
@@ -349,6 +349,17 @@ function ResultBanner({ view, open }: { view: QuestionView | null; open: boolean
 /* 정답 / 듣는 중                                                        */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 게임 화면(TV)의 곡 제목 크기: 길수록 작게. 두 줄까지만 보이고 넘치면 말줄임
+ * (정답 칸이 커지면 위 영상 상자가 그만큼 줄어든다).
+ */
+function audienceTitleSize(title: string): string {
+  const n = [...title].length
+  if (n <= 14) return 'text-[min(7.5vh,5vw)]'
+  if (n <= 28) return 'text-[min(6vh,4vw)]'
+  return 'text-[min(4.8vh,3.2vw)]'
+}
+
 function AnswerArea({ view, audience }: { view: QuestionView | null; audience: boolean }) {
   const reduce = useReducedMotion()
   const revealed = !!view?.q.revealed
@@ -357,7 +368,7 @@ function AnswerArea({ view, audience }: { view: QuestionView | null; audience: b
   return (
     <div
       className={`flex flex-col items-center justify-center text-center ${
-        audience ? 'h-[19vh] shrink-0' : 'min-h-[6.5rem]'
+        audience ? 'min-h-[19vh] shrink-0' : 'min-h-[6.5rem]'
       }`}
       aria-live={audience ? undefined : 'polite'}
     >
@@ -373,15 +384,15 @@ function AnswerArea({ view, audience }: { view: QuestionView | null; audience: b
         >
           <p
             className={`max-w-full font-pixel pixel-crisp font-bold leading-tight text-cream text-balance break-keep ${
-              audience ? 'text-[min(7.5vh,5vw)]' : 'text-[clamp(1.5rem,3.2vw,2.25rem)]'
+              audience ? `line-clamp-2 ${audienceTitleSize(song?.title ?? '')}` : 'text-[clamp(1.5rem,3.2vw,2.25rem)]'
             }`}
           >
             {song?.title ?? '알 수 없는 곡'}
           </p>
           {song?.artist && (
             <p
-              className={`font-pixel pixel-crisp leading-tight text-gold-400 break-keep ${
-                audience ? 'mt-[1.2vh] text-[min(4.2vh,3vw)]' : 'mt-2 text-lg'
+              className={`max-w-full font-pixel pixel-crisp leading-tight text-gold-400 break-keep ${
+                audience ? 'mt-[1.2vh] line-clamp-1 text-[min(4.2vh,3vw)]' : 'mt-2 text-lg'
               }`}
             >
               {song.artist}
