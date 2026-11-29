@@ -1,9 +1,86 @@
-/** 팀 점수판 (임시) — 게임판 담당 작업에서 교체 */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useGame } from '../../store/game'
+import { leaderIds, turnTeam } from '../../store/gameLogic'
+import { useLibrary } from '../../store/library'
+import { signedPoints } from './board/format'
+import { TeamCard, type ScorePopItem } from './board/TeamCard'
+
 export interface ScoreboardProps {
   /** ±100 수동 조정 버튼 표시 (진행하는 창에서만) */
   editable?: boolean
   compact?: boolean
+  /** 바깥 목록에 붙일 클래스 */
+  className?: string
 }
-export function Scoreboard(_props: ScoreboardProps) {
-  return <div className="font-pixel">점수판</div>
+
+/**
+ * 팀 점수판. 점수가 바뀌면 숫자가 세어 올라가고 "+300" 팝업이 뜬다.
+ * 1위 팀(점수 0 초과)은 산타 모자 + 골드 테두리, 칸을 고를 팀은 "차례" 표시.
+ */
+export function Scoreboard({ editable = false, compact = false, className = '' }: ScoreboardProps) {
+  const teams = useLibrary((s) => s.teams)
+  const target = useLibrary((s) => s.settings.targetScore)
+  const scores = useGame((s) => s.scores)
+  const turnIndex = useGame((s) => s.turnIndex)
+  const eventNonce = useGame((s) => s.lastScoreEvent?.nonce ?? null)
+  const eventTeamId = useGame((s) => s.lastScoreEvent?.teamId ?? null)
+  const eventDelta = useGame((s) => s.lastScoreEvent?.delta ?? 0)
+
+  const leaders = useMemo(() => leaderIds(teams, scores), [teams, scores])
+  const turnId = turnTeam(teams, turnIndex)?.id ?? null
+
+  /* 새 점수 이벤트만 팝업으로 띄운다 (마운트 때 이미 있던 이벤트는 다시 안 띄움) */
+  const seenNonce = useRef(eventNonce)
+  const [pops, setPops] = useState<ScorePopItem[]>([])
+  useEffect(() => {
+    if (eventNonce == null) {
+      // 새 게임: 번호가 1부터 다시 시작하므로 기억을 비운다
+      seenNonce.current = null
+      return
+    }
+    if (eventTeamId == null || eventNonce === seenNonce.current) return
+    seenNonce.current = eventNonce
+    setPops((list) => [...list.slice(-3), { id: eventNonce, teamId: eventTeamId, delta: eventDelta }])
+  }, [eventNonce, eventTeamId, eventDelta])
+
+  const removePop = useCallback((id: number) => {
+    setPops((list) => list.filter((p) => p.id !== id))
+  }, [])
+
+  const latest = pops[pops.length - 1]
+  const latestTeam = latest ? teams.find((t) => t.id === latest.teamId) : undefined
+  const announcement = latest && latestTeam ? `${latestTeam.name} ${signedPoints(latest.delta)}점` : ''
+
+  if (!teams.length) return null
+
+  return (
+    <div className={className}>
+      <ul
+        aria-label="팀 점수"
+        className={`grid ${compact ? 'gap-x-3 gap-y-5 pt-4' : 'gap-x-4 gap-y-7 pt-6 2xl:gap-x-6'}`}
+        style={{
+          gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${compact ? '9.5rem' : '12.5rem'}), 1fr))`,
+        }}
+      >
+        {teams.map((team) => (
+          <li key={team.id} className="min-w-0">
+            <TeamCard
+              team={team}
+              score={scores[team.id] ?? 0}
+              target={target}
+              leader={leaders.has(team.id)}
+              isTurn={team.id === turnId}
+              editable={editable}
+              compact={compact}
+              pops={pops.filter((p) => p.teamId === team.id)}
+              onPopDone={removePop}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="sr-only-text" aria-live="polite">
+        {announcement}
+      </p>
+    </div>
+  )
 }
