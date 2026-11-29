@@ -30,12 +30,13 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
     const panel = panelRef.current
+    // tabindex=-1(로빙 탭 등)과 숨겨진 요소는 Tab 순서에서 뺀다
     const focusables = () =>
       Array.from(
         panel?.querySelectorAll<HTMLElement>(
-          'input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[href],[tabindex]:not([tabindex="-1"])',
+          'input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[href],[tabindex]',
         ) ?? [],
-      )
+      ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0)
     const t = window.setTimeout(() => {
       const list = focusables()
       const firstInput = list.find((el) => el.matches('input,select,textarea'))

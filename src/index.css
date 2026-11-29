@@ -45,6 +45,8 @@
   --color-gold-300: #f3d48f;
   --color-gold-400: #e7bc63;
   --color-gold-600: #b88934;
+  /* berry-200: 어두운 바탕 위 오류 문구용 (대비 4.5:1 이상) */
+  --color-berry-200: #e58a9a;
   --color-berry-300: #c0485a;
   --color-berry-500: #8c2433;
   --color-berry-700: #5e1622;
@@ -86,6 +88,9 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* 한글은 단어 단위로 줄바꿈 (긴 영문·링크는 넘치지 않게 끊기) */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   :focus-visible {
     outline: 3px solid var(--color-gold-400);
@@ -133,6 +138,12 @@
   }
   .px-frame-cream {
     --px-c: var(--color-cream);
+  }
+
+  /* PixelSprite 기본 표시 (유틸리티 클래스 hidden, sm:block 등이 덮어쓸 수 있게 components 층에 둔다) */
+  .px-sprite {
+    display: block;
+    flex: none;
   }
 
   /* 픽셀 폰트를 또렷하게 (안티앨리어싱 끔) */

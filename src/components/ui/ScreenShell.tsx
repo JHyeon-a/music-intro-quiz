@@ -37,18 +37,18 @@ export function ScreenShell({
 }: ScreenShellProps) {
   const go = useUi((s) => s.go)
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-night-900">
-      <NightSky garland={garland} />
-      <div className="relative z-10 mx-auto px-4 pb-16 pt-12 sm:px-8" style={{ maxWidth }}>
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+    <div className="relative min-h-dvh overflow-hidden bg-night-900 print:min-h-0 print:overflow-visible print:bg-white">
+      <NightSky garland={garland} className="print:hidden" />
+      <div className="relative z-10 mx-auto px-4 pb-16 pt-12 sm:px-8 print:p-0" style={{ maxWidth }}>
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 print:mb-4">
           <div className="flex items-center gap-4">
-            {icon}
+            <span className="print:hidden">{icon}</span>
             <div>
-              <p className="text-xs font-medium tracking-[0.3em] text-gold-400">{eyebrow}</p>
-              <h1 className="font-pixel pixel-crisp text-3xl leading-tight text-cream sm:text-4xl">{title}</h1>
+              <p className="text-xs font-medium tracking-[0.3em] text-gold-400 print:text-black">{eyebrow}</p>
+              <h1 className="font-pixel pixel-crisp text-3xl leading-tight text-cream sm:text-4xl print:text-black">{title}</h1>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 print:hidden">
             {actions}
             {backTo && (
               <PixelButton

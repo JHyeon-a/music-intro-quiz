@@ -98,8 +98,8 @@ export function PixelSprite({
       height={sprite.h * scale}
       viewBox={`0 0 ${sprite.w} ${sprite.h}`}
       shapeRendering="crispEdges"
-      className={className}
-      style={{ display: 'block', flex: 'none', ...style }}
+      className={className ? `px-sprite ${className}` : 'px-sprite'}
+      style={style}
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}

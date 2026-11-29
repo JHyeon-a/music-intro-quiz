@@ -191,7 +191,11 @@ export class YTController {
   async cue(videoId: string, start: number): Promise<void> {
     this.error = null
     this.clearClip()
-    await this.ensure(videoId, start)
+    try {
+      await this.ensure(videoId, start)
+    } catch {
+      return
+    }
     if (this.destroyed || !this.player) return
     if (this.videoId !== videoId) {
       this.videoId = videoId
@@ -218,7 +222,12 @@ export class YTController {
       this.emit()
     }
     if (this.isReady()) go()
-    else void this.ensure(videoId, start).then(go)
+    else
+      this.ensure(videoId, start)
+        .then(go)
+        .catch(() => {
+          /* 플레이어 스크립트를 못 불러옴 — ensure가 다음 시도를 허용한다 */
+        })
   }
 
   /** 재생 중이면 일시정지, 멈춰 있으면 그 자리에서 이어서 재생 */
@@ -319,10 +328,11 @@ export class YTController {
 
   /* ---------------- 내부 ---------------- */
 
+  /** 플레이어를 만든다. 스크립트 로딩에 실패하면 다음 호출 때 다시 시도한다. */
   private ensure(videoId: string, start: number): Promise<void> {
     if (this.ready) return this.ready
     this.videoId = videoId
-    this.ready = loadYouTubeApi().then(
+    const attempt = loadYouTubeApi().then(
       () =>
         new Promise<void>((resolve) => {
           if (this.destroyed || !window.YT) {
@@ -355,7 +365,13 @@ export class YTController {
           })
         }),
     )
-    return this.ready
+    this.ready = attempt
+    attempt.catch(() => {
+      if (this.ready === attempt) this.ready = null
+      this.videoId = null
+      this.emit()
+    })
+    return attempt
   }
 
   private armClip(start: number, end: number): void {

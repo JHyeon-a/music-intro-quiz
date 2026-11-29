@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 
 export type ButtonVariant = 'gold' | 'berry' | 'pine' | 'night' | 'ghost'
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl'
@@ -8,8 +8,12 @@ export interface PixelButtonProps extends ButtonHTMLAttributes<HTMLButtonElement
   size?: ButtonSize
   /** 픽셀 폰트 사용 (기본: md 이상은 true) */
   pixel?: boolean
-  /** 눌린(선택된) 상태 표시 */
+  /**
+   * 선택된 상태 표시. 기본으로 aria-pressed도 켠다 (토글 버튼).
+   * 토글이 아닌 "재생 중" 표시 등에 쓸 땐 aria-pressed={undefined}를 같이 넘길 것.
+   */
   active?: boolean
+  ref?: Ref<HTMLButtonElement>
 }
 
 const VARIANT: Record<ButtonVariant, string> = {
@@ -19,6 +23,15 @@ const VARIANT: Record<ButtonVariant, string> = {
   pine: 'bg-pine-500 text-cream px-frame [--px-c:var(--color-pine-500)] hover:bg-pine-300 hover:[--px-c:var(--color-pine-300)]',
   night: 'bg-night-700 text-cream px-frame px-frame-soft hover:bg-night-600 hover:[--px-c:var(--color-gold-400)]',
   ghost: 'bg-transparent text-mist-300 hover:text-cream hover:bg-night-700/60',
+}
+
+/** 선택된 상태: 바탕색이 겹쳐서 순서에 따라 안 보이는 일이 없도록 VARIANT 대신 쓴다 */
+const ACTIVE: Record<ButtonVariant, string> = {
+  gold: VARIANT.gold,
+  berry: VARIANT.berry,
+  pine: VARIANT.pine,
+  night: 'bg-night-600 text-cream px-frame [--px-c:var(--color-gold-400)]',
+  ghost: 'bg-night-700 text-cream',
 }
 
 const SIZE: Record<ButtonSize, string> = {
@@ -45,10 +58,9 @@ export function PixelButton({
       className={[
         'relative inline-flex select-none items-center justify-center whitespace-nowrap leading-none transition-[background-color,transform] duration-100',
         'active:translate-y-px disabled:pointer-events-none disabled:opacity-40',
-        VARIANT[variant],
+        active ? ACTIVE[variant] : VARIANT[variant],
         SIZE[size],
         usePixel ? 'font-pixel pixel-crisp' : 'font-sans font-semibold',
-        active ? 'bg-night-600 [--px-c:var(--color-gold-400)]' : '',
         className,
       ].join(' ')}
       aria-pressed={active || undefined}

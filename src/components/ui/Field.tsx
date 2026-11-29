@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react'
 
 /** 입력칸 공통 모양 (직접 <input className={inputClass}>로도 쓸 수 있다) */
 export const inputClass =
@@ -31,7 +31,7 @@ export function FieldShell({ label, hint, error, className = '', children }: Fie
         </p>
       )}
       {error && (
-        <p id={errId} role="alert" className="text-sm text-berry-300">
+        <p id={errId} role="alert" className="text-sm text-berry-200">
           {error}
         </p>
       )}
@@ -44,6 +44,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   hint?: ReactNode
   error?: string | null
   wrapperClassName?: string
+  ref?: Ref<HTMLInputElement>
 }
 
 export function TextField({ label, hint, error, wrapperClassName, className = '', ...rest }: TextFieldProps) {
