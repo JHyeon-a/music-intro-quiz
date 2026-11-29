@@ -166,7 +166,7 @@ export function ScoringPanel() {
   return (
     <PixelPanel title="점수 규칙">
       <PanelNote className="mb-5">
-        몇 초를 듣고 맞혀도 정답 점수는 같아요. 칸을 고칠 때마다 칸을 벗어나면 저장돼요.
+        몇 초를 듣고 맞혀도 정답 점수는 같아요. 고친 값은 칸을 벗어나면 저장돼요.
       </PanelNote>
 
       {/* 정답 점수 */}
