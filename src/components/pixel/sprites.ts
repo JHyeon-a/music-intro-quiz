@@ -810,6 +810,30 @@ export const house: Sprite = {
   ],
 }
 
+/* 음악 */
+
+/** 8분음표 8×11 — 노래가 나오는 동안 둥둥 떠오른다. 팔레트 키: K 외곽선, G 음표, Y 하이라이트 (G·Y를 바꿔 칠할 수 있다) */
+export const note: Sprite = {
+  w: 8,
+  h: 11,
+  palette: { K: PX.outline, G: PX.gold, Y: PX.goldLight },
+  frames: [
+    [
+      '....KK..',
+      '....KYK.',
+      '....KGYK',
+      '....KGKK',
+      '....KG..',
+      '....KG..',
+      '....KG..',
+      '.KKKKG..',
+      'KYYGGG..',
+      'KGGGGK..',
+      '.KKKK...',
+    ],
+  ],
+}
+
 export const SPRITES = {
   gift,
   giftOpen,
@@ -831,6 +855,7 @@ export const SPRITES = {
   crown,
   moon,
   house,
+  note,
 } satisfies Record<string, Sprite>
 
 export type SpriteName = keyof typeof SPRITES

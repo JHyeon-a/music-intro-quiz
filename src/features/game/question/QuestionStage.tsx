@@ -6,6 +6,8 @@ import { youTubeErrorMessage } from '../../../lib/youtube'
 import { usePlayerStatus } from '../../../store/playerStatus'
 import { PlayerSlot } from './PlayerSlot'
 import { pixelSteps } from './pixelEase'
+import { PlayingScene } from './scenes/PlayingScene'
+import { usePlayingScene } from './scenes/usePlayingScene'
 import { useQuestionView, type QuestionView } from './useQuestionView'
 
 export interface QuestionStageProps {
@@ -204,10 +206,14 @@ interface VideoBoxProps {
 function VideoBox({ view, open, audience, boxRef, style }: VideoBoxProps) {
   const error = usePlayerStatus((s) => s.error)
   const statusVideoId = usePlayerStatus((s) => s.videoId)
+  const playState = usePlayerStatus((s) => s.state)
   const song = view?.song ?? null
   const errorMsg =
     error != null && song && (statusVideoId == null || statusVideoId === song.videoId) ? youTubeErrorMessage(error) : ''
   const revealed = !!view?.q.revealed
+  /** 이 문제의 노래가 지금 나오는 중 (선물 상자 자리에 크리스마스 장면을 띄운다) */
+  const playing =
+    open && !!song && statusVideoId === song.videoId && (playState === 'playing' || playState === 'buffering')
 
   return (
     <div
@@ -225,6 +231,8 @@ function VideoBox({ view, open, audience, boxRef, style }: VideoBoxProps) {
       <GiftCover
         key={view?.q.seq ?? 0}
         revealed={revealed}
+        playing={playing}
+        seed={view?.q.seq ?? 0}
         audience={audience}
         errorMsg={errorMsg}
         missing={!!view && !song}
@@ -243,15 +251,23 @@ function VideoBox({ view, open, audience, boxRef, style }: VideoBoxProps) {
 
 interface GiftCoverProps {
   revealed: boolean
+  /** 노래가 나오는 중이면 선물 상자 대신 크리스마스 장면 (재생할 때마다 랜덤) */
+  playing: boolean
+  /** 문제 번호: 문제마다 처음 나오는 장면을 바꾼다 */
+  seed: number
   audience: boolean
   errorMsg: string
   missing: boolean
 }
 
-/** 정답 공개 전 영상을 가리는 선물 상자. 공개되면 뚜껑이 튀어 날아가고 덮개가 내려간다. */
-function GiftCover({ revealed, audience, errorMsg, missing }: GiftCoverProps) {
+/**
+ * 정답 공개 전 영상을 가리는 선물 상자. 노래가 나오는 동안은 크리스마스 장면이 대신 나오고,
+ * 공개되면 뚜껑이 튀어 날아가고 덮개가 내려간다.
+ */
+function GiftCover({ revealed, playing, seed, audience, errorMsg, missing }: GiftCoverProps) {
   const reduce = useReducedMotion()
   const message = missing ? '곡 정보를 찾을 수 없어요. 다른 곡을 뽑아 주세요.' : errorMsg
+  const scene = usePlayingScene(playing && !revealed && !message, seed)
 
   return (
     <motion.div
@@ -266,7 +282,22 @@ function GiftCover({ revealed, audience, errorMsg, missing }: GiftCoverProps) {
     >
       <PixelSnow count={audience ? 36 : 24} />
 
-      {!message && (
+      <AnimatePresence>
+        {scene != null && (
+          <motion.div
+            key={`scene-${scene}`}
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.2 }}
+          >
+            <PlayingScene index={scene} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {!message && scene == null && (
         <motion.span
           className="relative font-pixel pixel-crisp text-[10cqw] leading-none text-gold-400"
           initial={false}
@@ -277,7 +308,7 @@ function GiftCover({ revealed, audience, errorMsg, missing }: GiftCoverProps) {
         </motion.span>
       )}
 
-      <div className={`relative aspect-[16/18] ${message ? 'h-[36%]' : 'h-[44%]'}`}>
+      <div className={`relative aspect-[16/18] ${message ? 'h-[36%]' : 'h-[44%]'} ${scene != null ? 'invisible' : ''}`}>
         {!revealed ? (
           <div className="absolute inset-0 animate-float">
             <PixelSprite sprite={SPRITES.gift} colors={WRAP_COLORS.berry} style={GIFT_CLOSED} />
