@@ -166,9 +166,12 @@ export const useLibrary = create<LibraryStore>()(
     }),
     {
       name: 'introquiz:library:v2',
-      version: 1,
+      // 2: 재생 시간별 점수(clips) → 정답 점수 하나(pointsPerAnswer) + 재생 버튼 길이(clipSeconds)
+      version: 2,
       storage: appStorage,
       partialize: (s) => ({ settings: s.settings, teams: s.teams, songs: s.songs }),
+      // 예전 형식은 불러오면서 바로 새 형식으로 바꿔 다시 저장한다 (persist가 바꾼 결과를 저장해 준다)
+      migrate: (persisted) => (parseLibrary(persisted, { maxSongs: Infinity }) ?? persisted) as LibraryStore,
       merge: (persisted, current) => {
         // 이 기기에서 직접 등록한 곡은 곡 수 상한으로 잘라내지 않는다
         const lib = parseLibrary(persisted, { maxSongs: Infinity })
