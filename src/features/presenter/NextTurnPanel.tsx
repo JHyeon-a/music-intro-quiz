@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
 import { playSfx } from '../../lib/sfx'
@@ -7,6 +7,7 @@ import { turnTeam } from '../../store/gameLogic'
 import { useLibrary } from '../../store/library'
 import { useUi } from '../../store/ui'
 import { clipSummary, formatScore } from '../game/screen/gameText'
+import { TurnDialog } from '../game/screen/TurnDialog'
 import { useSongStock } from '../game/screen/useSongStock'
 
 function Tip({ children }: { children: ReactNode }) {
@@ -28,6 +29,7 @@ export function NextTurnPanel() {
   const { total, remaining } = useSongStock()
   const team = turnTeam(teams, turnIndex)
   const tipsId = useId()
+  const [turnOpen, setTurnOpen] = useState(false)
 
   let note: ReactNode = '이 팀이 고른 칸을 왼쪽 게임판에서 눌러 주세요.'
   if (total === 0) note = '등록된 곡이 없어요. 곡 관리에서 먼저 곡을 추가해 주세요.'
@@ -46,6 +48,20 @@ export function NextTurnPanel() {
           </div>
         </div>
         <p className="mt-4 text-sm text-mist-300">{note}</p>
+        {teams.length > 1 && (
+          <PixelButton
+            size="sm"
+            className="mt-4"
+            aria-haspopup="dialog"
+            onClick={() => {
+              playSfx('select')
+              setTurnOpen(true)
+            }}
+          >
+            차례 바꾸기
+          </PixelButton>
+        )}
+        <TurnDialog open={turnOpen} onClose={() => setTurnOpen(false)} />
         {total === 0 && (
           <PixelButton
             variant="gold"
@@ -71,8 +87,8 @@ export function NextTurnPanel() {
             몇 초를 듣고 맞혀도 정답은{' '}
             <span className="font-pixel pixel-crisp text-gold-300">{formatScore(points)}점</span>이에요.
           </Tip>
-          <Tip>맞힌 팀을 고르면 점수와 차례가 바로 넘어가요. 누가 맞혔든 차례는 다음 팀으로 가요.</Tip>
-          <Tip>점수판의 버튼으로 점수를 직접 고칠 수 있고, 실수는 위쪽 되돌리기로 취소해요.</Tip>
+          <Tip>맞힌 팀을 고르면 점수와 차례가 바로 넘어가요. 누가 맞혔든 차례는 다음 팀으로 가요. 위쪽 차례 표시를 누르면 차례를 직접 바꿀 수 있어요.</Tip>
+          <Tip>실수는 위쪽 되돌리기로 한 단계씩 취소해요. 지난 문제는 기록에서 맞힌 팀을 바꾸거나 무효로 할 수 있어요.</Tip>
         </ul>
       </section>
     </>

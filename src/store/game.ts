@@ -67,6 +67,10 @@ interface GameActions {
   /** 맞힌 팀 결정 ('none' = 아무도 못 맞힘). 점수·차례·우승을 바로 반영한다. */
   award(teamId: Id | 'none'): void
   adjustScore(teamId: Id, delta: number): void
+  /** 칸을 고를 차례를 이 팀으로 (게임 중 언제든). 바꿨으면 true */
+  setTurn(teamId: Id): boolean
+  /** 차례를 다음 팀으로 넘기기 */
+  skipTurn(): boolean
   /**
    * 진행 기록: 지난 문제의 맞힌 팀 바꾸기 ('none' = 아무도 못 맞힘).
    * 점수만 옮기고 차례는 건드리지 않는다 (누가 맞혔든 차례는 원래 넘어가므로). 바꿨으면 true.
@@ -380,6 +384,23 @@ export const useGame = create<GameStore>()(
             lastScoreEvent: { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId, delta },
             undoStack: withUndo(s, 'adjust', `점수 조정 (${teamName(teamId)} ${signed(delta)}점)`, null),
           })
+        },
+
+        setTurn(teamId) {
+          const s = get()
+          const teams = libraryNow().teams
+          const index = teams.findIndex((t) => t.id === teamId)
+          if (index < 0 || turnTeam(teams, s.turnIndex)?.id === teamId) return false
+          set({ turnIndex: index, undoStack: withUndo(s, 'turn', `차례 바꾸기 (${teams[index].name})`, null) })
+          return true
+        },
+
+        skipTurn() {
+          const teams = libraryNow().teams
+          if (teams.length < 2) return false
+          const s = get()
+          const next = teams[(((s.turnIndex + 1) % teams.length) + teams.length) % teams.length]
+          return get().setTurn(next.id)
         },
 
         reassignAnswer(logId, teamId) {

@@ -9,6 +9,7 @@ import { isSyncSupported } from '../../sync/channel'
 import { usePresenterSync } from '../../sync/useSync'
 import { Board } from '../game/Board'
 import { Scoreboard } from '../game/Scoreboard'
+import { TurnBanner } from '../game/TurnBanner'
 import { WinnerOverlay } from '../game/WinnerOverlay'
 import { boardCellKey, focusBoard } from '../game/board/boardFocus'
 import { AnswerCard } from '../game/question/AnswerCard'
@@ -114,6 +115,8 @@ export function PresenterScreen() {
             </div>
           </div>
           {SYNC_SUPPORTED && <ConnectionPill connected={connected} armed={armed} />}
+          <TurnBanner editable />
+
           <div className="hidden xl:block">
             <TargetBadge />
           </div>

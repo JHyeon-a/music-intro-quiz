@@ -39,7 +39,7 @@ export function GameScreen() {
           <GameTitle />
           <div className="flex flex-wrap items-center gap-4">
             <TargetBadge />
-            <TurnBanner />
+            <TurnBanner editable />
           </div>
           <nav aria-label="게임 메뉴" className="flex flex-wrap items-center gap-3">
             <MenuButton />
