@@ -137,20 +137,20 @@ function StageHeader({ view, audience }: { view: QuestionView | null; audience: 
   )
 }
 
-/** 게임 화면(TV): 몇 초까지 들었는지 단계 표시 */
+/** 게임 화면(TV): 몇 초까지 들었는지 표시 */
 function ClipLadder({ view }: { view: QuestionView }) {
   return (
     <ol className="mt-[1.4vh] flex flex-wrap gap-[0.8vw]" aria-label="듣기 단계">
-      {view.clips.map((clip, i) => {
+      {view.clipSeconds.map((seconds, i) => {
         const heard = i <= view.q.tier
         return (
           <li
-            key={`${clip.seconds}-${i}`}
+            key={`${seconds}-${i}`}
             className={`px-[1vw] py-[0.7vh] font-pixel pixel-crisp text-[min(2.4vh,1.6vw)] leading-none ${
               heard ? 'bg-berry-500 text-cream' : 'bg-night-700 text-mist-300'
             }`}
           >
-            {clip.seconds}초 · {clip.points}점
+            {seconds}초{heard ? ' ✓' : ''}
           </li>
         )
       })}
@@ -162,7 +162,7 @@ function PointsBlock({ view, audience }: { view: QuestionView | null; audience: 
   const reduce = useReducedMotion()
   const result = view?.q.result ?? null
   const none = result?.teamId === 'none'
-  const label = !view ? ' ' : result ? (none ? '이번 문제' : `${view.winnerName} 획득`) : '지금 맞히면'
+  const label = !view ? ' ' : result ? (none ? '이번 문제' : `${view.winnerName} 획득`) : '맞히면'
   const value = !view ? ' ' : result ? (none ? '0점' : `+${result.points}점`) : `${view.points}점`
 
   return (
@@ -313,7 +313,7 @@ function GiftCover({ revealed, audience, errorMsg, missing }: GiftCoverProps) {
   )
 }
 
-/** "1팀 +300점!" / "아무도 못 맞혔어요" */
+/** "1팀 +100점!" / "아무도 못 맞혔어요" */
 function ResultBanner({ view, open }: { view: QuestionView | null; open: boolean }) {
   const reduce = useReducedMotion()
   const result = open ? (view?.q.result ?? null) : null

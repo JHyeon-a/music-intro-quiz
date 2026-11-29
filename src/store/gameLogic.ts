@@ -1,7 +1,7 @@
 /**
  * 게임 규칙을 순수 함수로 모아 둔다 (화면·저장소와 무관하게 테스트·재사용 가능).
  */
-import type { ClipRule, GameState, Id, QuestionState, Song, Team } from '../types'
+import type { GameState, Id, QuestionState, Song, Team } from '../types'
 
 export function emptyGame(): GameState {
   return {
@@ -58,23 +58,16 @@ export function cellPool(songs: Song[], usedSongIds: readonly Id[], genreId: Id,
   return songs.filter((s) => s.genreId === genreId && s.eraId === eraId && !used.has(s.id))
 }
 
-export function sortClips(clips: ClipRule[]): ClipRule[] {
-  return [...clips].sort((a, b) => a.seconds - b.seconds)
-}
-
-/** tier(-1이면 아직 안 들음)에 해당하는 점수 */
-export function pointsForTier(clips: ClipRule[], tier: number): number {
-  const sorted = sortClips(clips)
-  if (!sorted.length) return 0
-  const i = Math.min(Math.max(tier, 0), sorted.length - 1)
-  return sorted[i].points
-}
-
-/** 지금 맞히면 받는 점수 */
-export function currentPoints(clips: ClipRule[], q: QuestionState | null): number {
+/** 지금 문제의 점수: 결과가 났으면 받은 점수, 아니면 정답 점수 (몇 초를 들었는지와 상관없다) */
+export function questionPoints(pointsPerAnswer: number, q: QuestionState | null): number {
   if (!q) return 0
   if (q.result) return q.result.points
-  return pointsForTier(clips, q.tier)
+  return pointsPerAnswer
+}
+
+/** 한 번이라도 소리를 들려줬는지 (예전 저장 상태에는 played가 없어서 tier로도 본다) */
+export function hasPlayed(q: QuestionState): boolean {
+  return !!q.played || q.tier >= 0
 }
 
 /** 팀 점수 (점수표는 평범한 객체라 toString 같은 상속된 값은 무시한다) */
@@ -152,6 +145,6 @@ export type CloseEffect = 'close' | 'cancel' | 'pass'
 
 export function closeEffect(q: QuestionState | null): CloseEffect {
   if (!q || q.result) return 'close'
-  if (!q.revealed && q.tier < 0) return 'cancel'
+  if (!q.revealed && !hasPlayed(q)) return 'cancel'
   return 'pass'
 }

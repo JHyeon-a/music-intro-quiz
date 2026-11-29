@@ -6,17 +6,7 @@ import { isAudienceWindow } from '../sync/role'
 import { useLibrary } from './library'
 import { usePlayerStatus } from './playerStatus'
 import { appStorage } from './storage'
-import {
-  cellPool,
-  closeEffect,
-  emptyGame,
-  pickWinner,
-  pointsForTier,
-  remapTurnIndex,
-  scoreOf,
-  sortClips,
-  type CloseEffect,
-} from './gameLogic'
+import { cellPool, closeEffect, emptyGame, pickWinner, remapTurnIndex, scoreOf, type CloseEffect } from './gameLogic'
 
 export type OpenResult = 'ok' | 'empty' | 'busy'
 
@@ -34,13 +24,13 @@ interface GameActions {
   /** 문제 창 닫기. 처리 방식은 closeEffect()로 미리 알 수 있다. */
   dismissQuestion(): CloseEffect
 
-  /** clips[index] 길이만큼 재생 (점수 단계도 그만큼 내려감) */
+  /** settings.clipSeconds[index]초만큼 재생 (그 버튼에 "들었음" 표시) */
   playClip(index: number): void
-  /** 자유 재생/일시정지 (재생을 시작하면 최저 점수 단계로) */
+  /** 자유 재생/일시정지 */
   togglePlay(): void
-  /** 재생 위치 이동 (최저 점수 단계로) */
+  /** 재생 위치 이동 */
   seekTo(seconds: number): void
-  /** 시작 지점으로 돌아가 멈춤 (점수 변화 없음) */
+  /** 시작 지점으로 돌아가 멈춤 */
   toStart(): void
   stopPlayback(): void
 
@@ -63,10 +53,14 @@ function pickRandom<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)]
 }
 
-/** 정답 공개 전·결과 전에만 점수 단계를 내린다 */
-function lowerTier(q: QuestionState, tier: number): QuestionState {
-  if (q.revealed || q.result) return q
-  return tier > q.tier ? { ...q, tier } : q
+/**
+ * 재생 기록: 재생 버튼이면 그 번호까지 "들었음", 자유 재생·위치 이동이면 들려줬다는 표시만.
+ * (점수와는 상관없다. 들려준 문제를 닫으면 "아무도 못 맞힘"으로 처리할지 묻는 데 쓴다)
+ */
+function markPlayed(q: QuestionState, clipIndex: number | null): QuestionState {
+  const tier = clipIndex != null && clipIndex > q.tier ? clipIndex : q.tier
+  if (tier === q.tier && q.played) return q
+  return { ...q, tier, played: true }
 }
 
 /** 점수가 바뀐 뒤의 우승 팀 (지금 우승 팀이 목표 아래로 내려가면 풀리고, 목표를 넘은 다른 팀이 있으면 그 팀) */
@@ -102,7 +96,7 @@ export const useGame = create<GameStore>()(
         set({
           questionSeq: seq,
           usedSongIds: [...s.usedSongIds, song.id],
-          current: { songId: song.id, genreId, eraId, tier: -1, revealed: false, result: null, seq },
+          current: { songId: song.id, genreId, eraId, tier: -1, played: false, revealed: false, result: null, seq },
         })
         return 'ok'
       },
@@ -119,7 +113,16 @@ export const useGame = create<GameStore>()(
         set({
           questionSeq: seq,
           usedSongIds: [...s.usedSongIds, song.id],
-          current: { songId: song.id, genreId: q.genreId, eraId: q.eraId, tier: -1, revealed: false, result: null, seq },
+          current: {
+            songId: song.id,
+            genreId: q.genreId,
+            eraId: q.eraId,
+            tier: -1,
+            played: false,
+            revealed: false,
+            result: null,
+            seq,
+          },
         })
         return 'ok'
       },
@@ -142,23 +145,21 @@ export const useGame = create<GameStore>()(
       playClip(index) {
         const q = get().current
         if (!q) return
-        const clips = sortClips(libraryNow().settings.clips)
-        const clip = clips[index]
-        if (!clip) return
-        set({ current: lowerTier(q, index) })
-        sendPlayback({ type: 'clip', seconds: clip.seconds })
+        const seconds = libraryNow().settings.clipSeconds[index]
+        if (!seconds) return
+        set({ current: markPlayed(q, index) })
+        sendPlayback({ type: 'clip', seconds })
       },
 
       togglePlay() {
         const q = get().current
         if (!q) return
         // 누른 순간 보이는 상태로 한 번만 정하고, 플레이어 창에는 그 결정을 그대로 보낸다
-        // (진행자 화면에서는 상태가 조금 늦게 오므로 받는 창이 다시 판단하면 점수 단계와 어긋난다)
+        // (진행자 화면에서는 상태가 조금 늦게 오므로 받는 창이 다시 판단하면 어긋날 수 있다)
         const st = usePlayerStatus.getState().state
         const starting = st !== 'playing' && st !== 'buffering'
         if (starting) {
-          const last = sortClips(libraryNow().settings.clips).length - 1
-          set({ current: lowerTier(q, last) })
+          set({ current: markPlayed(q, null) })
           sendPlayback({ type: 'play' })
         } else {
           sendPlayback({ type: 'pause' })
@@ -168,8 +169,7 @@ export const useGame = create<GameStore>()(
       seekTo(seconds) {
         const q = get().current
         if (!q) return
-        const last = sortClips(libraryNow().settings.clips).length - 1
-        set({ current: lowerTier(q, last) })
+        set({ current: markPlayed(q, null) })
         sendPlayback({ type: 'seek', to: seconds })
       },
 
@@ -191,7 +191,7 @@ export const useGame = create<GameStore>()(
         const q = s.current
         if (!q || q.result) return
         const lib = libraryNow()
-        const points = teamId === 'none' ? 0 : pointsForTier(lib.settings.clips, q.tier)
+        const points = teamId === 'none' ? 0 : lib.settings.pointsPerAnswer
         const scores = { ...s.scores }
         let winner = s.winnerTeamId
         if (teamId !== 'none') {

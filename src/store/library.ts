@@ -1,8 +1,15 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Category, ClipRule, Id, Library, Song, Team } from '../types'
+import type { Category, Id, Library, Song, Team } from '../types'
 import { uid } from '../lib/id'
-import { MAX_CATEGORIES, MAX_TEAMS, defaultLibrary, parseLibrary } from '../lib/libraryIO'
+import {
+  MAX_CATEGORIES,
+  MAX_TEAMS,
+  clampPoints,
+  defaultLibrary,
+  normalizeClipSeconds,
+  parseLibrary,
+} from '../lib/libraryIO'
 import { appStorage } from './storage'
 
 export type SongInput = Omit<Song, 'id' | 'createdAt'>
@@ -25,7 +32,10 @@ interface LibraryActions {
   removeCategory(kind: CategoryKind, id: Id): void
   moveCategory(kind: CategoryKind, id: Id, dir: -1 | 1): void
 
-  setClips(clips: ClipRule[]): void
+  /** 재생 버튼 길이(초) 목록 (정리해서 저장, 비면 무시) */
+  setClipSeconds(seconds: number[]): void
+  /** 정답 하나의 점수 */
+  setPointsPerAnswer(points: number): void
   setTargetScore(score: number): void
 
   /** 파일·클라우드에서 불러온 곡 세트로 통째로 바꾼다 */
@@ -133,12 +143,13 @@ export const useLibrary = create<LibraryStore>()(
         set((s) => ({ settings: { ...s.settings, [kind]: move(s.settings[kind], id, dir) } }))
       },
 
-      setClips(clips) {
-        const next = clips
-          .filter((c) => Number.isFinite(c.seconds) && c.seconds > 0 && Number.isFinite(c.points) && c.points >= 0)
-          .map((c) => ({ seconds: Math.min(600, c.seconds), points: Math.round(c.points) }))
-          .sort((a, b) => a.seconds - b.seconds)
-        if (next.length) set((s) => ({ settings: { ...s.settings, clips: next } }))
+      setClipSeconds(seconds) {
+        const next = normalizeClipSeconds(seconds)
+        if (next.length) set((s) => ({ settings: { ...s.settings, clipSeconds: next } }))
+      },
+      setPointsPerAnswer(points) {
+        const next = clampPoints(points)
+        if (next != null) set((s) => ({ settings: { ...s.settings, pointsPerAnswer: next } }))
       },
       setTargetScore(score) {
         if (!Number.isFinite(score)) return

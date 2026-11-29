@@ -7,7 +7,7 @@ import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
 import { youTubeErrorMessage } from '../../../lib/youtube'
 import { useGame } from '../../../store/game'
-import { cellInfo, closeEffect, pointsForTier } from '../../../store/gameLogic'
+import { cellInfo, closeEffect } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
 import { usePlayerStatus } from '../../../store/playerStatus'
 import { toast } from '../../../store/ui'
@@ -31,7 +31,7 @@ type TvLink = 'off' | 'unarmed' | 'ok'
 const AUTO_NEXT_MS = 2800
 
 /**
- * 진행자용 조작부: 재생 버튼(점수 단계), 재생바, 정답 공개, 맞힌 팀, 다른 곡 뽑기, 닫기, 단축키.
+ * 진행자용 조작부: 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 다른 곡 뽑기, 닫기, 단축키.
  * 진행하는 창에서만 그리므로 효과음·타이머를 여기서 써도 된다.
  */
 export function QuestionControls({ variant }: QuestionControlsProps) {
@@ -50,7 +50,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   /**
    * 진행자 화면: 게임 화면 창이 연결되고 한 번 클릭돼야 TV에서 소리가 난다.
-   * 그 전에는 재생·이동 버튼을 막는다 (소리 없이 점수 단계만 내려가지 않게). 정답 공개·맞힌 팀은 그대로 쓸 수 있다.
+   * 그 전에는 재생·이동 버튼을 막는다 (소리 없이 "들었음" 표시만 남지 않게). 정답 공개·맞힌 팀은 그대로 쓸 수 있다.
    */
   const tv: TvLink = !presenter ? 'ok' : !tvConnected ? 'off' : !tvArmed ? 'unarmed' : 'ok'
   const song = view?.song ?? null
@@ -74,7 +74,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   }
 
   const playClip = (index: number) => {
-    if (!view || index < 0 || index >= view.clips.length) return
+    if (!view || index < 0 || index >= view.clipSeconds.length) return
     if (!canPlay) {
       explainBlocked()
       return
@@ -106,7 +106,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     const g = useGame.getState()
     const q = g.current
     if (!q || q.result) return
-    const points = teamId === 'none' ? 0 : pointsForTier(useLibrary.getState().settings.clips, q.tier)
+    const points = teamId === 'none' ? 0 : useLibrary.getState().settings.pointsPerAnswer
     g.award(teamId)
     // 우승 팡파르는 우승 화면이 맡는다
     playSfx(points > 0 ? 'coin' : 'pass')
@@ -140,7 +140,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
       )
       return
     }
-    // 되돌린 내용을 알려 준다 ("1팀 정답(+300점)을 되돌렸어요")
+    // 되돌린 내용을 알려 준다 ("1팀 정답(+100점)을 되돌렸어요")
     undoLastScore()
   }
 
@@ -199,8 +199,6 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   if (!view) return null
 
   const q = view.q
-  const lastIndex = view.clips.length - 1
-  const willDrop = !q.revealed && !q.result && q.tier < lastIndex && view.lowestPoints < view.points
 
   return (
     <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
@@ -212,15 +210,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
         <PlayerBar songStart={song?.start ?? 0} disabled={!canPlay} big={presenter} onToggle={togglePlay} />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-48">
-            <StatusLine
-              presenter={presenter}
-              tv={tv}
-              missing={!song}
-              error={error}
-              ready={ready}
-              willDrop={willDrop}
-              lowestPoints={view.lowestPoints}
-            />
+            <StatusLine presenter={presenter} tv={tv} missing={!song} error={error} ready={ready} />
           </div>
           <PixelButton size="sm" onClick={toStart} disabled={!canPlay} className="ml-auto">
             <ToStartIcon />
@@ -265,7 +255,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
         </PixelButton>
       </div>
 
-      <ShortcutLegend clipCount={view.clips.length} />
+      <ShortcutLegend clipCount={view.clipSeconds.length} />
 
       {/* 결과를 화면 낭독기에 알린다 (영역이 미리 있어야 바뀐 내용을 읽어 준다) */}
       <p className="sr-only-text" aria-live="polite">
@@ -293,7 +283,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 재생 버튼 (점수 단계)                                                  */
+/* 재생 버튼                                                            */
 /* ------------------------------------------------------------------ */
 
 interface ClipButtonsProps {
@@ -311,8 +301,8 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
   // 재생할 수 없을 때(게임 화면 창 연결 끊김 등)는 남아 있는 지난 상태로 재생 표시를 하지 않는다
   const playing = canPlay && (state === 'playing' || state === 'buffering')
   const playingIndex =
-    playing && clipEnd != null ? view.clips.findIndex((c) => Math.abs(start + c.seconds - clipEnd) < 0.05) : -1
-  const cols = Math.max(1, Math.min(view.clips.length, 4))
+    playing && clipEnd != null ? view.clipSeconds.findIndex((sec) => Math.abs(start + sec - clipEnd) < 0.05) : -1
+  const cols = Math.max(1, Math.min(view.clipSeconds.length, 4))
 
   return (
     <div
@@ -321,17 +311,17 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
       className={`grid ${big ? 'gap-4' : 'gap-3'}`}
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
     >
-      {view.clips.map((clip, i) => {
+      {view.clipSeconds.map((seconds, i) => {
         const heard = i <= view.q.tier
         const isPlaying = i === playingIndex
-        const progress = isPlaying ? Math.min(1, Math.max(0, (time - start) / clip.seconds)) : 0
+        const progress = isPlaying ? Math.min(1, Math.max(0, (time - start) / seconds)) : 0
         return (
           <button
-            key={`${clip.seconds}-${i}`}
+            key={`${seconds}-${i}`}
             type="button"
             data-clip-index={i}
             aria-disabled={canPlay ? undefined : true}
-            aria-label={`${clip.seconds}초 듣기, ${heard ? '들었음' : `${clip.points}점`}`}
+            aria-label={`${seconds}초 듣기${heard ? ', 들었음' : ''}`}
             onClick={() => onPlay(i)}
             className={[
               'px-frame relative flex flex-col items-center justify-center overflow-hidden px-2 font-pixel pixel-crisp leading-none',
@@ -348,11 +338,12 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
             ].join(' ')}
           >
             <span className={`text-center break-keep ${big ? 'text-lg @md:text-xl' : 'text-base'}`}>
-              {clip.seconds}초 듣기
+              {seconds}초 듣기
             </span>
             <span
+              aria-hidden="true"
               className={`flex items-center gap-1 ${big ? 'text-base' : 'text-xs'} ${
-                heard ? 'text-gold-300' : 'text-gold-400'
+                heard ? 'text-gold-300' : 'text-mist-300'
               }`}
             >
               {heard ? (
@@ -361,7 +352,7 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
                   들었음
                 </>
               ) : (
-                `${clip.points}점`
+                `단축키 ${i + 1}`
               )}
             </span>
             {isPlaying && (
@@ -388,11 +379,9 @@ interface StatusLineProps {
   missing: boolean
   error: number | null
   ready: boolean
-  willDrop: boolean
-  lowestPoints: number
 }
 
-function StatusLine({ presenter, tv, missing, error, ready, willDrop, lowestPoints }: StatusLineProps) {
+function StatusLine({ presenter, tv, missing, error, ready }: StatusLineProps) {
   if (missing) {
     return (
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold text-cream">
@@ -423,9 +412,7 @@ function StatusLine({ presenter, tv, missing, error, ready, willDrop, lowestPoin
         ? presenter
           ? '게임 화면 창의 플레이어를 기다리고 있어요…'
           : '플레이어를 준비하고 있어요…'
-        : willDrop
-          ? `재생 버튼 대신 자유 재생하거나 위치를 옮기면 ${lowestPoints}점이 돼요.`
-          : ''}
+        : ''}
     </p>
   )
 }
@@ -561,7 +548,7 @@ function PresenterStrip({ view, live }: { view: QuestionView; live: boolean }) {
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <p className="font-pixel pixel-crisp text-sm text-mist-300">
-          {result ? (none ? '이번 문제' : `${view.winnerName} 획득`) : '지금 맞히면'}
+          {result ? (none ? '이번 문제' : `${view.winnerName} 획득`) : '맞히면'}
         </p>
         <p
           className={`mt-1 font-pixel pixel-crisp text-5xl leading-none tabular-nums ${

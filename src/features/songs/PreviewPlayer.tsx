@@ -3,8 +3,6 @@ import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
 import { formatTime } from '../../lib/time'
 import { YT_LOAD_ERROR, youTubeErrorMessage } from '../../lib/youtube'
-import { sortClips } from '../../store/gameLogic'
-import type { ClipRule } from '../../types'
 import { PixelIcon } from './icons'
 import type { PreviewPlayerApi } from './usePreviewPlayer'
 
@@ -13,25 +11,25 @@ export interface PreviewPlayerProps {
   videoId: string | null
   /** 시작 지점 (초) */
   start: number
-  clips: ClipRule[]
+  /** 재생 버튼 길이(초), 짧은 것부터 */
+  clipSeconds: number[]
 }
 
 const BTN = 'min-h-11 grow basis-28'
 
 /** 16:9 미리보기 + 재생 버튼 줄 */
-export function PreviewPlayer({ preview, videoId, start, clips }: PreviewPlayerProps) {
+export function PreviewPlayer({ preview, videoId, start, clipSeconds }: PreviewPlayerProps) {
   const { status, loadFailed } = preview
   const clipsRef = useRef<HTMLDivElement>(null)
-  const sorted = sortClips(clips)
   const playing = status.state === 'playing' || status.state === 'buffering'
   const clipEnd = status.clipEnd
-  const clipIndex = clipEnd != null ? sorted.findIndex((c) => Math.abs(clipEnd - start - c.seconds) < 0.05) : -1
+  const clipIndex = clipEnd != null ? clipSeconds.findIndex((sec) => Math.abs(clipEnd - start - sec) < 0.05) : -1
   const errorText = youTubeErrorMessage(loadFailed ? YT_LOAD_ERROR : status.error)
   const stateLabel = !status.ready
     ? '영상을 불러오는 중이에요'
     : playing
       ? clipIndex >= 0
-        ? `${sorted[clipIndex].seconds}초 미리듣기 중`
+        ? `${clipSeconds[clipIndex]}초 미리듣기 중`
         : '재생 중'
       : status.state === 'ended'
         ? '끝까지 재생했어요'
@@ -93,19 +91,19 @@ export function PreviewPlayer({ preview, videoId, start, clips }: PreviewPlayerP
       )}
 
       <div ref={clipsRef} className="flex flex-wrap gap-3" role="group" aria-label="미리듣기">
-        {sorted.map((c, i) => (
+        {clipSeconds.map((seconds, i) => (
           <PixelButton
-            key={`${c.seconds}-${i}`}
+            key={`${seconds}-${i}`}
             size="sm"
             pixel
             className={BTN}
             disabled={!videoId}
             active={playing && clipIndex === i}
             aria-pressed={undefined}
-            onClick={() => preview.playClip(c.seconds)}
+            onClick={() => preview.playClip(seconds)}
           >
             <PixelIcon name="play" />
-            {c.seconds}초 미리듣기
+            {seconds}초 미리듣기
           </PixelButton>
         ))}
       </div>

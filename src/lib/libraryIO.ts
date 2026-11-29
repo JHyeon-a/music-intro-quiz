@@ -1,14 +1,34 @@
-import type { Category, ClipRule, Library, Song, Team } from '../types'
+import type { Category, Library, Song, Team } from '../types'
 import { uid } from './id'
 import { parseYouTubeUrl } from './youtube'
 
-export const DEFAULT_CLIPS: ClipRule[] = [
-  { seconds: 3, points: 300 },
-  { seconds: 5, points: 200 },
-  { seconds: 10, points: 100 },
-]
-
+/** 재생 버튼 기본값 (초) */
+export const DEFAULT_CLIP_SECONDS: readonly number[] = [3, 5, 10]
+/** 정답 하나의 기본 점수 */
+export const DEFAULT_POINTS = 100
 export const DEFAULT_TARGET_SCORE = 1000
+
+/** 재생 버튼은 최대 6개, 한 버튼은 최대 10분 */
+export const MAX_CLIPS = 6
+export const MAX_CLIP_SECONDS = 600
+export const MIN_POINTS = 1
+export const MAX_POINTS = 99999
+
+/** 정답 점수를 허용 범위의 정수로 (숫자가 아니면 null) */
+export function clampPoints(v: number | null | undefined): number | null {
+  if (v == null || !Number.isFinite(v)) return null
+  return Math.min(MAX_POINTS, Math.max(MIN_POINTS, Math.round(v)))
+}
+
+/** 재생 버튼 길이 목록을 정리: 0.1초 단위, 중복 제거, 짧은 순, 최대 6개 */
+export function normalizeClipSeconds(list: readonly number[]): number[] {
+  const set = new Set<number>()
+  for (const n of list) {
+    if (!Number.isFinite(n) || n <= 0) continue
+    set.add(Math.min(MAX_CLIP_SECONDS, Math.round(n * 10) / 10))
+  }
+  return [...set].sort((a, b) => a - b).slice(0, MAX_CLIPS)
+}
 
 export function defaultLibrary(): Library {
   const cat = (name: string): Category => ({ id: uid(), name })
@@ -16,7 +36,8 @@ export function defaultLibrary(): Library {
     settings: {
       genres: ['아이돌', '발라드', 'OST', '밴드', '힙합·R&B'].map(cat),
       eras: ['2000년대', '2010년대', '2020년대'].map(cat),
-      clips: DEFAULT_CLIPS.map((c) => ({ ...c })),
+      clipSeconds: [...DEFAULT_CLIP_SECONDS],
+      pointsPerAnswer: DEFAULT_POINTS,
       targetScore: DEFAULT_TARGET_SCORE,
     },
     teams: [
@@ -68,17 +89,19 @@ function categories(v: unknown): Category[] | null {
   return out.length ? out : null
 }
 
-function clips(v: unknown): ClipRule[] | null {
+/**
+ * 재생 버튼 길이 목록. 숫자 배열(지금 형식)과, 예전 형식인 { seconds, points } 배열을 모두 받는다.
+ * (예전 형식의 재생 시간별 점수는 버린다: 이제 정답 점수는 하나로 같다)
+ */
+function clipSeconds(v: unknown): number[] | null {
   if (!Array.isArray(v)) return null
-  const out: ClipRule[] = []
-  for (const item of v) {
-    if (!isObj(item)) continue
-    const seconds = num(item.seconds)
-    const points = num(item.points)
-    if (seconds == null || points == null || seconds <= 0 || points < 0) continue
-    out.push({ seconds: Math.min(600, seconds), points: Math.round(points) })
+  const raw: number[] = []
+  for (const item of v.slice(0, 50)) {
+    const n = num(isObj(item) ? item.seconds : item)
+    if (n != null) raw.push(n)
   }
-  return out.length ? out.sort((a, b) => a.seconds - b.seconds).slice(0, 6) : null
+  const list = normalizeClipSeconds(raw)
+  return list.length ? list : null
 }
 
 function teams(v: unknown): Team[] | null {
@@ -151,7 +174,8 @@ export function parseLibrary(input: unknown, { maxSongs = MAX_SONGS }: ParseLibr
     settings: {
       genres,
       eras,
-      clips: clips(s.clips) ?? fallback.settings.clips,
+      clipSeconds: clipSeconds(s.clipSeconds) ?? clipSeconds(s.clips) ?? fallback.settings.clipSeconds,
+      pointsPerAnswer: clampPoints(num(s.pointsPerAnswer)) ?? DEFAULT_POINTS,
       targetScore: Math.max(100, Math.round(num(s.targetScore) ?? DEFAULT_TARGET_SCORE)),
     },
     teams: teams(root.teams) ?? fallback.teams,
@@ -162,11 +186,12 @@ export function parseLibrary(input: unknown, { maxSongs = MAX_SONGS }: ParseLibr
 /** 파일로 내보낼 때 감싸는 형식 */
 export interface LibraryFile {
   app: 'music-intro-quiz'
-  version: 1
+  /** 2: 정답 점수 하나(pointsPerAnswer) + 재생 버튼 길이(clipSeconds). 1(예전)도 parseLibrary가 읽는다. */
+  version: 2
   exportedAt: string
   library: Library
 }
 
 export function toLibraryFile(library: Library): LibraryFile {
-  return { app: 'music-intro-quiz', version: 1, exportedAt: new Date().toISOString(), library }
+  return { app: 'music-intro-quiz', version: 2, exportedAt: new Date().toISOString(), library }
 }

@@ -43,7 +43,7 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
   const songs = useLibrary((s) => s.songs)
   const genres = useLibrary((s) => s.settings.genres)
   const eras = useLibrary((s) => s.settings.eras)
-  const clips = useLibrary((s) => s.settings.clips)
+  const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
   const reduce = useReducedMotion()
 
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -305,7 +305,7 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
             </div>
           </div>
 
-          <PreviewPlayer preview={preview} videoId={videoId} start={startSec} clips={clips} />
+          <PreviewPlayer preview={preview} videoId={videoId} start={startSec} clipSeconds={clipSeconds} />
 
           <FieldShell
             label="시작 지점"

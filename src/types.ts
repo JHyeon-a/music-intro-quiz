@@ -8,12 +8,6 @@ export interface Category {
   name: string
 }
 
-/** 재생 버튼 한 개: N초 듣고 맞히면 points점 */
-export interface ClipRule {
-  seconds: number
-  points: number
-}
-
 export interface Team {
   id: Id
   name: string
@@ -38,8 +32,10 @@ export interface Song {
 export interface Settings {
   genres: Category[]
   eras: Category[]
-  /** 짧은 것부터 정렬해서 저장한다. 첫 번째가 가장 높은 점수. */
-  clips: ClipRule[]
+  /** 재생 버튼 길이(초). 짧은 것부터 정렬해서 저장한다. */
+  clipSeconds: number[]
+  /** 정답 하나에 주는 점수 (몇 초를 듣고 맞혔는지와 상관없이 같다) */
+  pointsPerAnswer: number
   /** 이 점수에 먼저 도달한 팀이 우승 */
   targetScore: number
 }
@@ -65,12 +61,12 @@ export interface QuestionState {
   genreId: Id
   eraId: Id
   /**
-   * 지금까지 들려준 가장 긴 재생 버튼의 번호 (clips 배열 인덱스).
-   * -1이면 아직 안 들려줌 → 첫 번째(최고) 점수.
-   * 재생 버튼 말고 자유 재생·탐색을 하면 마지막(최저) 점수로 내려간다.
-   * 정답 공개 뒤에는 바뀌지 않는다.
+   * 지금까지 누른 가장 긴 재생 버튼의 번호 (clipSeconds 인덱스). -1이면 아직 안 누름.
+   * 점수와는 상관없고, 재생 버튼에 "들었음"을 표시하는 데 쓴다.
    */
   tier: number
+  /** 재생 버튼·자유 재생·위치 이동으로 한 번이라도 소리를 들려줬는지 (예전 저장 상태에는 없을 수 있다) */
+  played?: boolean
   revealed: boolean
   /** 맞힌 팀이 정해지면 채워진다. 이때 점수와 차례가 이미 반영돼 있다. */
   result: QuestionResult | null

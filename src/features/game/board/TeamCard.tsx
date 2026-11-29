@@ -3,6 +3,7 @@ import type { Id, Team } from '../../../types'
 import { PixelSprite, SPRITES } from '../../../components/pixel'
 import { PixelButton } from '../../../components/ui'
 import { useGame } from '../../../store/game'
+import { useLibrary } from '../../../store/library'
 import { playSfx } from '../../../lib/sfx'
 import { progressSegments, signedPoints } from './format'
 import { useCountUp } from './useCountUp'
@@ -118,6 +119,8 @@ function ScorePop({ pop, layout, onDone }: { pop: ScorePopItem; layout: TeamCard
 /** 점수판의 팀 카드 한 장 */
 export function TeamCard({ team, score, target, leader, isTurn, editable, layout, pops, onPopDone }: TeamCardProps) {
   const reduce = useReducedMotion()
+  /** ± 버튼 한 번에 바뀌는 점수 = 정답 하나의 점수 */
+  const step = useLibrary((s) => s.settings.pointsPerAnswer)
   const shown = useCountUp(score)
   const filled = progressSegments(score, target, SEGMENTS)
   const look = LOOK[layout]
@@ -229,19 +232,19 @@ export function TeamCard({ team, score, target, leader, isTurn, editable, layout
             size="sm"
             pixel
             className="flex-1 px-2"
-            aria-label={`${team.name} −100점`}
-            onClick={() => adjust(-100)}
+            aria-label={`${team.name} ${signedPoints(-step)}점`}
+            onClick={() => adjust(-step)}
           >
-            {'−100'}
+            {signedPoints(-step)}
           </PixelButton>
           <PixelButton
             size="sm"
             pixel
             className="flex-1 px-2"
-            aria-label={`${team.name} +100점`}
-            onClick={() => adjust(100)}
+            aria-label={`${team.name} ${signedPoints(step)}점`}
+            onClick={() => adjust(step)}
           >
-            +100
+            {signedPoints(step)}
           </PixelButton>
         </div>
       )}

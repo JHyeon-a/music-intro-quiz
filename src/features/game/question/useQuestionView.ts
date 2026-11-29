@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import type { ClipRule, QuestionState, Song } from '../../../types'
+import type { QuestionState, Song } from '../../../types'
 import { useGame } from '../../../store/game'
-import { currentPoints, pointsForTier, songNumber, sortClips } from '../../../store/gameLogic'
+import { questionPoints, songNumber } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
 
 /** 지금 문제를 화면에 보여주기 좋게 풀어 둔 값 */
@@ -15,12 +15,10 @@ export interface QuestionView {
   number: number
   /** "발라드 · 2000년대 · 3번" */
   category: string
-  /** 짧은 것부터 정렬된 재생 버튼 규칙 */
-  clips: ClipRule[]
-  /** 지금 맞히면 받는 점수 (결과가 났으면 받은 점수) */
+  /** 짧은 것부터 정렬된 재생 버튼 길이(초) */
+  clipSeconds: number[]
+  /** 맞히면 받는 점수 (결과가 났으면 받은 점수) */
   points: number
-  /** 자유 재생·이동하면 내려가는 최저 점수 */
-  lowestPoints: number
   /** 결과가 났고 맞힌 팀이 있으면 그 팀 이름 */
   winnerName: string | null
 }
@@ -46,7 +44,6 @@ export function useQuestionView(): { open: boolean; view: QuestionView | null } 
     const genre = settings.genres.find((g) => g.id === q.genreId)?.name ?? '장르'
     const era = settings.eras.find((e) => e.id === q.eraId)?.name ?? '연도'
     const number = song ? songNumber(songs, song) : 0
-    const clips = sortClips(settings.clips)
     const result = q.result
     const winnerName =
       result && result.teamId !== 'none' ? (teams.find((t) => t.id === result.teamId)?.name ?? '맞힌 팀') : null
@@ -57,9 +54,8 @@ export function useQuestionView(): { open: boolean; view: QuestionView | null } 
       era,
       number,
       category: number > 0 ? `${genre} · ${era} · ${number}번` : `${genre} · ${era}`,
-      clips,
-      points: currentPoints(settings.clips, q),
-      lowestPoints: pointsForTier(settings.clips, clips.length - 1),
+      clipSeconds: settings.clipSeconds,
+      points: questionPoints(settings.pointsPerAnswer, q),
       winnerName,
     }
   }, [q, songs, settings, teams])

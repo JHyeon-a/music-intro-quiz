@@ -1,8 +1,7 @@
 /**
  * 게임 화면들(한 화면·진행자·관객)이 같이 쓰는 문구 만들기.
  */
-import type { ClipRule, HistoryEntry, Team } from '../../../types'
-import { sortClips } from '../../../store/gameLogic'
+import type { HistoryEntry, Team } from '../../../types'
 
 /** 1000 → "1,000" */
 export function formatScore(n: number): string {
@@ -16,16 +15,9 @@ export function signedPoints(n: number): string {
   return '0'
 }
 
-/** 짧은 재생부터: [{ key, text: "3초 300점" }, …] */
-export function clipTiers(clips: ClipRule[]): { key: string; text: string }[] {
-  return sortClips(clips).map((c, i) => ({ key: `${i}-${c.seconds}`, text: `${c.seconds}초 ${formatScore(c.points)}점` }))
-}
-
-/** "3초 300점 · 5초 200점 · 10초 100점" */
-export function clipSummary(clips: ClipRule[]): string {
-  return clipTiers(clips)
-    .map((t) => t.text)
-    .join(' · ')
+/** 재생 버튼 길이: "3초 · 5초 · 10초" */
+export function clipSummary(clipSeconds: readonly number[]): string {
+  return clipSeconds.map((s) => `${s}초`).join(' · ')
 }
 
 function teamName(teams: Team[], id: string): string {

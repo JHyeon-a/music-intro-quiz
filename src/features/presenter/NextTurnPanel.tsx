@@ -6,7 +6,7 @@ import { useGame } from '../../store/game'
 import { turnTeam } from '../../store/gameLogic'
 import { useLibrary } from '../../store/library'
 import { useUi } from '../../store/ui'
-import { clipSummary } from '../game/screen/gameText'
+import { clipSummary, formatScore } from '../game/screen/gameText'
 import { useSongStock } from '../game/screen/useSongStock'
 
 function Tip({ children }: { children: ReactNode }) {
@@ -21,7 +21,8 @@ function Tip({ children }: { children: ReactNode }) {
 /** 진행자 화면 오른쪽 (열린 문제가 없을 때): 다음 차례 + 진행 팁 */
 export function NextTurnPanel() {
   const teams = useLibrary((s) => s.teams)
-  const clips = useLibrary((s) => s.settings.clips)
+  const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
+  const points = useLibrary((s) => s.settings.pointsPerAnswer)
   const turnIndex = useGame((s) => s.turnIndex)
   const go = useUi((s) => s.go)
   const { total, remaining } = useSongStock()
@@ -66,8 +67,9 @@ export function NextTurnPanel() {
         <ul className="mt-4 flex flex-col gap-3 text-sm leading-relaxed text-mist-300">
           <Tip>칸을 누르면 게임 화면(TV)에 문제가 떠요. 정답은 이 화면에만 보여요.</Tip>
           <Tip>
-            재생 버튼은 <span className="font-pixel pixel-crisp text-gold-300">{clipSummary(clips)}</span>이에요. 자유
-            재생이나 위치 이동을 하면 가장 낮은 점수가 돼요.
+            재생 버튼은 <span className="font-pixel pixel-crisp text-gold-300">{clipSummary(clipSeconds)}</span>이에요.
+            몇 초를 듣고 맞혀도 정답은{' '}
+            <span className="font-pixel pixel-crisp text-gold-300">{formatScore(points)}점</span>이에요.
           </Tip>
           <Tip>맞힌 팀을 고르면 점수와 차례가 바로 넘어가요. 누가 맞혔든 차례는 다음 팀으로 가요.</Tip>
           <Tip>점수판의 버튼으로 점수를 직접 고칠 수 있고, 실수는 위쪽 되돌리기로 취소해요.</Tip>

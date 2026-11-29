@@ -13,7 +13,7 @@ import { WinnerOverlay } from './WinnerOverlay'
 import { QuestionModal } from './question/QuestionModal'
 import { MenuButton, NewGameButton, UndoButton } from './screen/GameActions'
 import { GameTitle, TargetBadge } from './screen/GameTitle'
-import { clipTiers } from './screen/gameText'
+import { clipSummary, formatScore } from './screen/gameText'
 import { useSongStock } from './screen/useSongStock'
 
 /**
@@ -66,10 +66,10 @@ export function GameScreen() {
   )
 }
 
-/** 게임판 아래 안내: 고르는 법 + 재생 길이별 점수 */
+/** 게임판 아래 안내: 고르는 법 + 정답 점수 + 재생 버튼 길이 */
 function BoardHint({ allUsed }: { allUsed: boolean }) {
-  const clips = useLibrary((s) => s.settings.clips)
-  const tiers = clipTiers(clips)
+  const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
+  const points = useLibrary((s) => s.settings.pointsPerAnswer)
   return (
     <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
       {allUsed ? (
@@ -80,14 +80,18 @@ function BoardHint({ allUsed }: { allUsed: boolean }) {
         <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-mist-300">
           <PixelSprite sprite={SPRITES.gift} scale={1} />
           <span>선물을 고르면 그 칸의 곡 중 하나가 랜덤으로 나와요</span>
-          {tiers.map((t) => (
-            <span key={t.key} className="whitespace-nowrap">
-              <span aria-hidden className="text-mist-400">
-                ·{' '}
-              </span>
-              <span className="font-pixel pixel-crisp text-gold-300">{t.text}</span>
+          <span className="whitespace-nowrap">
+            <span aria-hidden className="text-mist-400">
+              ·{' '}
             </span>
-          ))}
+            정답 <span className="font-pixel pixel-crisp text-gold-300">{formatScore(points)}점</span>
+          </span>
+          <span className="whitespace-nowrap">
+            <span aria-hidden className="text-mist-400">
+              ·{' '}
+            </span>
+            <span className="font-pixel pixel-crisp text-gold-300">{clipSummary(clipSeconds)}</span> 듣기
+          </span>
         </p>
       )}
       <p className="text-xs text-mist-400">정답표 번호로 정답을 확인하세요</p>
