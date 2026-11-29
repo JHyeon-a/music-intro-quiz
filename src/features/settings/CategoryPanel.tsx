@@ -53,8 +53,9 @@ function CategoryRow({ kind, category, index, count, songCount, onMove, onRemove
 
   return (
     <motion.li layout={reduce ? false : 'position'} transition={{ duration: 0.16 }}>
-      <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
+      {/* 좁은 화면에서는 이름 칸이 한 줄을 다 쓰고, 버튼은 아랫줄 오른쪽으로 내려간다 */}
+      <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+        <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
           <input
             type="text"
             className={`${inputClass} pr-16`}

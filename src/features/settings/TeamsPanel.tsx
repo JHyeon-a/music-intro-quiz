@@ -27,61 +27,70 @@ interface TeamRowProps {
 
 function TeamRow({ team, index, count, score, autoFocusRef, onMove, onRemove }: TeamRowProps) {
   const reduce = useReducedMotion()
-  /** 포커스를 받았을 때의 이름 (비우고 나가거나 Esc를 누르면 되돌린다) */
-  const original = useRef(team.name)
+  /** 고치는 중인 이름 (null이면 저장된 이름을 보여준다). 칸을 벗어날 때만 저장한다. */
+  const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
-  const rename = (name: string) => useLibrary.getState().renameTeam(team.id, name)
   const fallbackName = `${index + 1}팀`
 
+  /** 공백을 정리해 저장한다. 비어 있으면 원래 이름을 그대로 둔다. */
+  const commit = (value: string) => {
+    setDraft(null)
+    const next = tidy(value) || team.name || fallbackName
+    if (next !== team.name) useLibrary.getState().renameTeam(team.id, next)
+  }
+
   return (
-    <motion.li layout={reduce ? false : 'position'} transition={{ duration: 0.16 }} className="flex items-center gap-2">
-      <span className="font-pixel pixel-crisp w-5 shrink-0 text-center text-mist-300" aria-hidden="true">
-        {index + 1}
-      </span>
-      <div className="relative min-w-0 flex-1">
-        <input
-          ref={(el) => {
-            if (el && autoFocusRef.current === team.id) {
-              autoFocusRef.current = null
-              el.focus()
-              el.select()
-            }
-          }}
-          type="text"
-          className={`${inputClass} ${score ? 'pr-20' : ''}`}
-          value={team.name}
-          maxLength={NAME_MAX}
-          aria-label={`${index + 1}번째 팀 이름`}
-          autoComplete="off"
-          onFocus={() => {
-            original.current = team.name || fallbackName
-          }}
-          onChange={(e) => rename(e.target.value)}
-          onBlur={(e) => {
-            if (cancelled.current) {
-              cancelled.current = false
-              rename(original.current)
-              return
-            }
-            const next = tidy(e.target.value)
-            rename(next || original.current)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              cancelled.current = true
-              e.currentTarget.blur()
-            }
-          }}
-        />
-        {score ? (
-          <span className="font-pixel pixel-crisp pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gold-400">
-            {formatNumber(score)}점
-          </span>
-        ) : null}
+    <motion.li
+      layout={reduce ? false : 'position'}
+      transition={{ duration: 0.16 }}
+      className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap"
+    >
+      {/* 좁은 화면에서는 이름 칸이 한 줄을 다 쓰고, 버튼은 아랫줄 오른쪽으로 내려간다 */}
+      <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
+        <span className="font-pixel pixel-crisp w-5 shrink-0 text-center text-mist-300" aria-hidden="true">
+          {index + 1}
+        </span>
+        <div className="relative min-w-0 flex-1">
+          <input
+            ref={(el) => {
+              if (el && autoFocusRef.current === team.id) {
+                autoFocusRef.current = null
+                el.focus()
+                el.select()
+              }
+            }}
+            type="text"
+            className={`${inputClass} ${score ? 'pr-20' : ''}`}
+            value={draft ?? team.name}
+            maxLength={NAME_MAX}
+            aria-label={`${index + 1}번째 팀 이름`}
+            autoComplete="off"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => {
+              if (cancelled.current) {
+                cancelled.current = false
+                commit(team.name)
+                return
+              }
+              commit(draft ?? team.name)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.currentTarget.blur()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                cancelled.current = true
+                e.currentTarget.blur()
+              }
+            }}
+          />
+          {score ? (
+            <span className="font-pixel pixel-crisp pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gold-400">
+              {formatNumber(score)}점
+            </span>
+          ) : null}
+        </div>
       </div>
       <IconButton
         label={`${team.name || fallbackName} 위로 옮기기`}

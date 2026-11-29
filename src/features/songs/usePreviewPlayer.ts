@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { EMPTY_STATUS, YTController, type PlayerStatus } from '../../lib/youtube'
+import { EMPTY_STATUS, YT_LOAD_ERROR, YTController, type PlayerStatus } from '../../lib/youtube'
 
 /**
  * 곡 등록 화면 전용 미리듣기 플레이어.
@@ -40,7 +40,8 @@ export function usePreviewPlayer(videoId: string | null, start: number): Preview
   const ctlRef = useRef<YTController | null>(null)
   const startRef = useRef(start)
   const [status, setStatus] = useState<PlayerStatus>(EMPTY_STATUS)
-  const [loadFailed, setLoadFailed] = useState(false)
+  /** 플레이어 스크립트를 못 불러온 영상 (다른 링크로 바꾸면 자연히 풀린다) */
+  const [failedId, setFailedId] = useState<string | null>(null)
   /** 다시 시도할 때 플레이어를 새로 만든다 */
   const [generation, setGeneration] = useState(0)
 
@@ -76,12 +77,13 @@ export function usePreviewPlayer(videoId: string | null, start: number): Preview
       return
     }
     let alive = true
+    // 스크립트를 못 불러오면 cue가 false로 끝난다
     ctl.cue(videoId, startRef.current).then(
-      () => {
-        if (alive) setLoadFailed(false)
+      (ok) => {
+        if (alive) setFailedId(ok === false ? videoId : null)
       },
       () => {
-        if (alive) setLoadFailed(true)
+        if (alive) setFailedId(videoId)
       },
     )
     return () => {
@@ -90,13 +92,17 @@ export function usePreviewPlayer(videoId: string | null, start: number): Preview
   }, [videoId, generation])
 
   const live = videoId && status.videoId === videoId ? status : EMPTY_STATUS
+  // 미리 불러오기(cue)나 재생 버튼(playClip) 중 어느 쪽에서 실패해도 알린다 (영상과 상관없는 플레이어 오류)
+  const loadFailed = !!videoId && !status.ready && (failedId === videoId || status.error === YT_LOAD_ERROR)
 
   return {
     hostRef,
     status: live,
     loadFailed,
     retry() {
-      setLoadFailed(false)
+      // 플레이어를 새로 만들고 다시 불러온다 (그동안은 '불러오는 중'으로 보인다)
+      setFailedId(null)
+      setStatus(EMPTY_STATUS)
       setGeneration((g) => g + 1)
     },
     playClip(seconds) {

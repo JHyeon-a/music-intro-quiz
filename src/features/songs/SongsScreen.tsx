@@ -24,6 +24,8 @@ export function SongsScreen() {
   const [cell, setCell] = useState<{ genreId: Id; eraId: Id } | null>(null)
   const [filter, setFilter] = useState<SongFilter>(ALL_SONGS)
   const formRef = useRef<SongFormHandle>(null)
+  /** 새 곡을 적다가 수정을 시작했을 때 그 곡의 칸 (수정이 끝나면 되돌린다. 적던 내용은 SongForm이 보관) */
+  const draftCellRef = useRef<{ genreId: Id; eraId: Id } | null>(null)
 
   const editing = editingId ? (songs.find((s) => s.id === editingId) ?? null) : null
   const genreId = cell && genres.some((g) => g.id === cell.genreId) ? cell.genreId : (genres[0]?.id ?? '')
@@ -37,9 +39,18 @@ export function SongsScreen() {
   }
 
   function startEdit(song: Song) {
+    if (!editing && formRef.current?.hasDraft()) draftCellRef.current = { genreId, eraId }
     setEditingId(song.id)
     setCell({ genreId: song.genreId, eraId: song.eraId })
     formRef.current?.reveal('title')
+  }
+
+  function endEdit() {
+    setEditingId(null)
+    if (draftCellRef.current) {
+      setCell(draftCellRef.current)
+      draftCellRef.current = null
+    }
   }
 
   function selectCell(g: Id, e: Id) {
@@ -63,11 +74,12 @@ export function SongsScreen() {
             genreId={genreId}
             eraId={eraId}
             onCellChange={(g, e) => setCell({ genreId: g, eraId: e })}
-            onEditEnd={() => setEditingId(null)}
+            onEditEnd={endEdit}
           />
           <BackupPanel
             onReplaced={() => {
               setEditingId(null)
+              draftCellRef.current = null
               setCell(null)
               setFilter(ALL_SONGS)
             }}
@@ -92,7 +104,7 @@ export function SongsScreen() {
             editingId={editingId}
             onEdit={startEdit}
             onDeleted={(id) => {
-              if (id === editingId) setEditingId(null)
+              if (id === editingId) endEdit()
             }}
           />
         </div>

@@ -1,7 +1,8 @@
+import { useRef } from 'react'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
 import { formatTime } from '../../lib/time'
-import { youTubeErrorMessage } from '../../lib/youtube'
+import { YT_LOAD_ERROR, youTubeErrorMessage } from '../../lib/youtube'
 import { sortClips } from '../../store/gameLogic'
 import type { ClipRule } from '../../types'
 import { PixelIcon } from './icons'
@@ -20,13 +21,12 @@ const BTN = 'min-h-11 grow basis-28'
 /** 16:9 미리보기 + 재생 버튼 줄 */
 export function PreviewPlayer({ preview, videoId, start, clips }: PreviewPlayerProps) {
   const { status, loadFailed } = preview
+  const clipsRef = useRef<HTMLDivElement>(null)
   const sorted = sortClips(clips)
   const playing = status.state === 'playing' || status.state === 'buffering'
   const clipEnd = status.clipEnd
   const clipIndex = clipEnd != null ? sorted.findIndex((c) => Math.abs(clipEnd - start - c.seconds) < 0.05) : -1
-  const errorText = loadFailed
-    ? '유튜브 플레이어를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'
-    : youTubeErrorMessage(status.error)
+  const errorText = youTubeErrorMessage(loadFailed ? YT_LOAD_ERROR : status.error)
   const stateLabel = !status.ready
     ? '영상을 불러오는 중이에요'
     : playing
@@ -70,7 +70,15 @@ export function PreviewPlayer({ preview, videoId, start, clips }: PreviewPlayerP
           <PixelIcon name="alert" className="shrink-0" />
           <span className="min-w-0 flex-1">{errorText}</span>
           {loadFailed && (
-            <PixelButton size="sm" className="min-h-9" onClick={preview.retry}>
+            <PixelButton
+              size="sm"
+              className="min-h-9"
+              onClick={() => {
+                preview.retry()
+                // 이 버튼은 곧 사라지므로 포커스를 미리듣기 버튼으로 옮겨 둔다
+                clipsRef.current?.querySelector('button')?.focus()
+              }}
+            >
               다시 시도
             </PixelButton>
           )}
@@ -84,7 +92,7 @@ export function PreviewPlayer({ preview, videoId, start, clips }: PreviewPlayerP
         </p>
       )}
 
-      <div className="flex flex-wrap gap-3" role="group" aria-label="미리듣기">
+      <div ref={clipsRef} className="flex flex-wrap gap-3" role="group" aria-label="미리듣기">
         {sorted.map((c, i) => (
           <PixelButton
             key={`${c.seconds}-${i}`}

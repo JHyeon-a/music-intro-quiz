@@ -2,7 +2,7 @@ import { useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ke
 import { useReducedMotion } from 'motion/react'
 import { FieldShell, PixelButton, PixelPanel, SelectField, inputClass } from '../../components/ui'
 import { playSfx } from '../../lib/sfx'
-import { formatTime, parseTime } from '../../lib/time'
+import { formatTime, parseTimeStrict } from '../../lib/time'
 import { parseYouTubeUrl } from '../../lib/youtube'
 import { songNumber, songsInCell } from '../../store/gameLogic'
 import { useLibrary, type SongInput } from '../../store/library'
@@ -15,6 +15,16 @@ import { usePreviewPlayer } from './usePreviewPlayer'
 export interface SongFormHandle {
   /** 폼이 보이게 스크롤하고 해당 칸에 포커스 */
   reveal(field: 'link' | 'title'): void
+  /** 새 곡 입력칸에 적어 둔 내용이 있는지 (수정 중이면 false) */
+  hasDraft(): boolean
+}
+
+/** 새 곡 입력칸 내용 (곡을 고치는 동안 보관했다가 끝나면 되돌린다) */
+interface AddDraft {
+  url: string
+  startText: string
+  title: string
+  artist: string
 }
 
 export interface SongFormProps {
@@ -27,9 +37,6 @@ export interface SongFormProps {
   onEditEnd(): void
   ref?: Ref<SongFormHandle>
 }
-
-/** "0", "0:00", "0m0s"처럼 0초를 뜻하는 입력 */
-const ZERO_TIME = /^[0:.hms\s]+$/i
 
 /** 곡 추가·수정 폼 + 미리듣기 */
 export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref }: SongFormProps) {
@@ -52,15 +59,27 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
   const [urlTouched, setUrlTouched] = useState(false)
   const [startTouched, setStartTouched] = useState(false)
 
-  // 고칠 곡이 바뀌면 입력칸을 그 곡 내용으로 채운다 (취소·저장하면 비운다)
+  /** 수정을 시작할 때 적어 두던 새 곡 내용 (수정이 끝나면 되돌린다) */
+  const [addDraft, setAddDraft] = useState<AddDraft | null>(null)
+
+  // 고칠 곡이 바뀌면 입력칸을 그 곡 내용으로 채운다.
+  // 새 곡을 적던 중이었다면 그 내용은 보관했다가, 수정을 저장·취소하면 다시 채운다.
   const editId = editing?.id ?? null
   const [loadedId, setLoadedId] = useState<Id | null>(null)
   if (editId !== loadedId) {
+    const restore = editId === null ? addDraft : null
+    if (loadedId === null) {
+      // 새 곡 입력 → 수정
+      setAddDraft(url || startText || title || artist ? { url, startText, title, artist } : null)
+    } else if (editId === null) {
+      // 수정 → 새 곡 입력
+      setAddDraft(null)
+    }
     setLoadedId(editId)
-    setUrl(editing?.url ?? '')
-    setStartText(editing && editing.start > 0 ? formatTime(editing.start) : '')
-    setTitle(editing?.title ?? '')
-    setArtist(editing?.artist ?? '')
+    setUrl(editing?.url ?? restore?.url ?? '')
+    setStartText(editing ? (editing.start > 0 ? formatTime(editing.start) : '') : (restore?.startText ?? ''))
+    setTitle(editing?.title ?? restore?.title ?? '')
+    setArtist(editing?.artist ?? restore?.artist ?? '')
     setSubmitted(false)
     setUrlTouched(false)
     setStartTouched(false)
@@ -68,8 +87,10 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
 
   const videoId = useMemo(() => parseYouTubeUrl(url).videoId, [url])
   const startTrim = startText.trim()
-  const startSec = parseTime(startTrim)
-  const startInvalid = startTrim !== '' && startSec === 0 && !ZERO_TIME.test(startTrim)
+  /** 알아볼 수 없는 형식이면 null (빈 칸은 영상 처음부터) */
+  const startParsed = startTrim === '' ? 0 : parseTimeStrict(startTrim)
+  const startInvalid = startParsed === null
+  const startSec = startParsed ?? 0
   const preview = usePreviewPlayer(videoId, startSec)
 
   const genreName = genres.find((g) => g.id === genreId)?.name ?? ''
@@ -90,7 +111,8 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
       ? '유튜브 링크를 확인해 주세요. 영상 주소나 공유 링크를 그대로 붙여 넣으면 돼요.'
       : null
   const titleError = submitted && !title.trim() ? '노래 제목을 적어 주세요.' : null
-  const startError = startInvalid && (submitted || startTouched) ? '시작 지점은 1:23처럼 분:초로 적어 주세요.' : null
+  const startError = startInvalid && (submitted || startTouched) ? '시작 지점을 0:00 형식으로 적어 주세요.' : null
+  const hasDraft = !!(url || startText || title || artist)
 
   useImperativeHandle(
     ref,
@@ -105,8 +127,11 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
         }
         ;(field === 'link' ? linkRef : titleRef).current?.focus({ preventScroll: true })
       },
+      hasDraft() {
+        return !editing && hasDraft
+      },
     }),
-    [reduce],
+    [reduce, editing, hasDraft],
   )
 
   function clearInputs() {
@@ -188,7 +213,6 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
     }
   }
 
-  const hasDraft = !!(url || startText || title || artist)
   const dupGenre = duplicate ? genres.find((g) => g.id === duplicate.genreId)?.name : ''
   const dupEra = duplicate ? eras.find((x) => x.id === duplicate.eraId)?.name : ''
 
@@ -214,6 +238,7 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
             <p className="-mt-1 text-sm text-mist-300">
               <span className="font-semibold text-cream">{editing.title}</span> 내용을 고치고 있어요. Esc를 누르면
               취소돼요.
+              {addDraft && ' 적던 새 곡은 수정을 마치면 다시 채워져요.'}
             </p>
           )}
 
