@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import type { Id, QuestionResult } from '../../../types'
-import { ConfirmDialog, PixelButton } from '../../../components/ui'
+import { Dialog, PixelButton } from '../../../components/ui'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
 import { youTubeErrorMessage } from '../../../lib/youtube'
@@ -12,7 +12,7 @@ import { useLibrary } from '../../../store/library'
 import { usePlayerStatus } from '../../../store/playerStatus'
 import { toast } from '../../../store/ui'
 import { usePresenterConnection } from '../../presenter/connectionStore'
-import { undoLastScore } from '../screen/gameCommands'
+import { undoLast } from '../screen/gameCommands'
 import { PlayerBar } from './PlayerBar'
 import { CheckIcon, CloseIcon, ToStartIcon } from './pixelIcons'
 import { useQuestionShortcuts } from './useQuestionShortcuts'
@@ -127,21 +127,21 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     useGame.getState().dismissQuestion()
   }
 
-  /** 결과 창의 되돌리기: 이 문제의 정답 처리만 되돌린다 (그 뒤에 점수를 직접 고쳤으면 그것부터 위쪽 되돌리기로) */
+  /** 결과 창의 되돌리기: 이 문제의 정답 처리만 되돌린다 (그 뒤에 다른 일을 했으면 그것부터 위쪽 되돌리기로) */
   const undo = () => {
     const g = useGame.getState()
-    const last = g.history[g.history.length - 1]
-    if (!g.current?.result || !last || last.kind !== 'answer' || last.songId !== g.current.songId) {
+    const last = g.undoStack[g.undoStack.length - 1]
+    if (!g.current?.result || !last || last.kind !== 'award' || last.songId !== g.current.songId) {
       playSfx('error')
       toast(
         presenter
-          ? '이 문제 뒤에 바뀐 점수가 있어요. 위쪽 되돌리기로 하나씩 되돌려 주세요.'
-          : '이 문제 뒤에 바뀐 점수가 있어요. 문제를 닫고 위쪽 되돌리기로 하나씩 되돌려 주세요.',
+          ? '이 문제 뒤에 한 일이 있어요. 위쪽 되돌리기로 하나씩 되돌려 주세요.'
+          : '이 문제 뒤에 한 일이 있어요. 문제를 닫고 위쪽 되돌리기로 하나씩 되돌려 주세요.',
       )
       return
     }
-    // 되돌린 내용을 알려 준다 ("1팀 정답(+100점)을 되돌렸어요")
-    undoLastScore()
+    // 되돌린 내용을 알려 준다 ("되돌렸어요: 정답 처리 (1팀 +100점)")
+    undoLast()
   }
 
   const requestClose = useCallback(() => {
@@ -155,9 +155,20 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     useGame.getState().dismissQuestion()
   }, [])
 
-  const confirmPassAndClose = () => {
+  /** 들려준 문제를 닫을 때: 아무도 못 맞힘(0점, 차례 넘김) */
+  const closeAsPass = () => {
+    setConfirmClose(false)
     const effect = useGame.getState().dismissQuestion()
     playSfx(effect === 'pass' ? 'pass' : 'select')
+  }
+
+  /** 들려준 문제를 닫을 때: 문제 취소 (곡을 다시 뽑힐 수 있게, 차례 그대로) */
+  const closeAsCancel = () => {
+    setConfirmClose(false)
+    if (useGame.getState().cancelQuestion()) {
+      playSfx('select')
+      toast('문제를 취소했어요. 이 곡은 다시 뽑힐 수 있어요.')
+    }
   }
 
   useQuestionShortcuts(open, { clip: playClip, toggle: togglePlay, reveal, close: requestClose })
@@ -267,18 +278,48 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
       </p>
 
       {createPortal(
-        <ConfirmDialog
+        <Dialog
           open={confirmClose && open}
           onClose={() => setConfirmClose(false)}
-          onConfirm={confirmPassAndClose}
-          title="아무도 못 맞힘으로 처리하고 닫을까요?"
-          description="이번 문제는 0점으로 끝나고 차례가 다음 팀으로 넘어가요."
-          confirmLabel="처리하고 닫기"
-          cancelLabel="계속 진행"
-        />,
+          title="이 문제를 어떻게 닫을까요?"
+          description="이미 노래를 들려줬거나 정답을 공개한 문제예요."
+          width={520}
+          footer={
+            <PixelButton onClick={() => setConfirmClose(false)} data-autofocus="">
+              계속 진행
+            </PixelButton>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <CloseChoice
+              title="아무도 못 맞힘"
+              detail="0점으로 끝내고 차례를 다음 팀으로 넘겨요. 이 곡은 이번 게임에서 다시 안 나와요."
+              onClick={closeAsPass}
+            />
+            <CloseChoice
+              title="문제 취소 (곡 되돌리기)"
+              detail="없던 문제로 해요. 이 곡은 다시 뽑힐 수 있고, 차례는 그대로예요. 칸을 잘못 열었을 때 써요."
+              onClick={closeAsCancel}
+            />
+          </div>
+        </Dialog>,
         document.body,
       )}
     </div>
+  )
+}
+
+/** 닫는 방법 고르기 버튼 (제목 + 설명) */
+function CloseChoice({ title, detail, onClick }: { title: string; detail: string; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="px-frame px-frame-soft flex flex-col items-start gap-1.5 bg-night-700 px-4 py-3.5 text-left transition-colors hover:bg-night-600 hover:[--px-c:var(--color-gold-400)]"
+    >
+      <span className="font-pixel pixel-crisp text-lg leading-tight text-cream">{title}</span>
+      <span className="text-sm leading-relaxed text-mist-300">{detail}</span>
+    </button>
   )
 }
 

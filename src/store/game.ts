@@ -1,14 +1,41 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { GameMode, GameState, HistoryEntry, Id, QuestionState } from '../types'
+import type {
+  GameCore,
+  GameMode,
+  GameState,
+  Id,
+  LogEntry,
+  QuestionState,
+  SyncedGameState,
+  UndoEntry,
+  UndoKind,
+} from '../types'
 import { sendPlayback } from '../sync/playback'
 import { isAudienceWindow } from '../sync/role'
 import { useLibrary } from './library'
 import { usePlayerStatus } from './playerStatus'
 import { appStorage } from './storage'
-import { cellPool, closeEffect, emptyGame, pickWinner, remapTurnIndex, scoreOf, type CloseEffect } from './gameLogic'
+import {
+  cellPool,
+  closeEffect,
+  emptyGame,
+  pickWinner,
+  remapTurnIndex,
+  scoreOf,
+  turnTeam,
+  type CloseEffect,
+} from './gameLogic'
 
 export type OpenResult = 'ok' | 'empty' | 'busy'
+
+/** undo()가 알려 주는 것: 무엇을 되돌렸는지, 문제 창이 다시 열렸는지·닫혔는지 */
+export interface UndoResult {
+  kind: UndoKind
+  label: string
+  reopened: boolean
+  closed: boolean
+}
 
 interface GameActions {
   /** 점수·진행을 지우고 새 게임 시작 */
@@ -19,8 +46,10 @@ interface GameActions {
 
   /** 칸을 골라 남은 곡 중 하나를 랜덤으로 연다 */
   openCell(genreId: Id, eraId: Id): OpenResult
-  /** 같은 칸에서 다른 곡을 다시 뽑는다 (지금 곡은 이번 게임에서 제외) */
+  /** 같은 칸에서 다른 곡을 다시 뽑는다 (지금 곡은 이번 게임에서 제외, 기록에 "넘김"으로 남는다) */
   rerollQuestion(): OpenResult
+  /** 문제 취소: 지금 곡을 다시 뽑힐 수 있게 되돌리고 닫는다 (점수·차례는 그대로) */
+  cancelQuestion(): boolean
   /** 문제 창 닫기. 처리 방식은 closeEffect()로 미리 알 수 있다. */
   dismissQuestion(): CloseEffect
 
@@ -38,12 +67,15 @@ interface GameActions {
   /** 맞힌 팀 결정 ('none' = 아무도 못 맞힘). 점수·차례·우승을 바로 반영한다. */
   award(teamId: Id | 'none'): void
   adjustScore(teamId: Id, delta: number): void
-  /** 마지막 점수 되돌리기 */
-  undo(): HistoryEntry | null
+  /** 마지막으로 한 일 하나를 되돌린다 (칸 열기·다른 곡 뽑기·문제 취소·정답 처리·점수 조정 등) */
+  undo(): UndoResult | null
   dismissWinner(): void
 }
 
 export type GameStore = GameState & GameActions
+
+/** 되돌리기는 최근 30개까지 */
+const UNDO_LIMIT = 30
 
 function libraryNow() {
   return useLibrary.getState()
@@ -69,124 +101,87 @@ function winnerFor(scores: Record<Id, number>, current: Id | null, prefer?: Id):
   return pickWinner(teams, scores, settings.targetScore, current, prefer)
 }
 
+function teamName(teamId: Id): string {
+  return libraryNow().teams.find((t) => t.id === teamId)?.name ?? '삭제된 팀'
+}
+
+function cellName(genreId: Id, eraId: Id): string {
+  const { genres, eras } = libraryNow().settings
+  const g = genres.find((x) => x.id === genreId)?.name ?? '장르'
+  const e = eras.find((x) => x.id === eraId)?.name ?? '연도'
+  return `${g} · ${e}`
+}
+
+function signed(n: number): string {
+  return n >= 0 ? `+${n}` : `−${Math.abs(n)}`
+}
+
+/** 되돌리기로 돌아갈 지금 상태 (상태는 늘 새 객체로 바꾸므로 참조만 담아도 안전하다) */
+function coreOf(s: GameState): GameCore {
+  return {
+    scores: s.scores,
+    usedSongIds: s.usedSongIds,
+    turnIndex: s.turnIndex,
+    turnTeamId: turnTeam(libraryNow().teams, s.turnIndex)?.id ?? null,
+    current: s.current,
+    log: s.log,
+    winnerTeamId: s.winnerTeamId,
+    winnerDismissed: s.winnerDismissed,
+  }
+}
+
+function withUndo(s: GameState, kind: UndoKind, label: string, songId: Id | null): UndoEntry[] {
+  const entry: UndoEntry = { kind, label, songId, before: coreOf(s) }
+  return [...s.undoStack.slice(-(UNDO_LIMIT - 1)), entry]
+}
+
+function songLog(
+  s: GameState,
+  kind: 'answer' | 'skip',
+  q: QuestionState,
+  teamId: Id | 'none',
+  points: number,
+): LogEntry {
+  const song = libraryNow().songs.find((x) => x.id === q.songId)
+  return {
+    id: s.logSeq + 1,
+    kind,
+    teamId,
+    points,
+    songId: q.songId,
+    title: song?.title ?? '',
+    artist: song?.artist ?? '',
+    genreId: q.genreId,
+    eraId: q.eraId,
+    revealed: q.revealed,
+    voided: false,
+  }
+}
+
+/** 되돌린 문제 상태: 되돌린 뒤에도 이미 본 정답과 들려준 표시는 남긴다 (관객이 이미 봤으니까) */
+function restoredQuestion(kind: UndoKind, before: QuestionState, live: QuestionState | null): QuestionState {
+  let q = before
+  if (live && live.songId === before.songId && live.seq === before.seq) {
+    q = {
+      ...q,
+      tier: Math.max(q.tier, live.tier),
+      played: !!(q.played || live.played),
+      revealed: q.revealed || live.revealed,
+    }
+  }
+  // 정답 처리는 늘 정답을 공개하므로, 그걸 되돌려도 공개된 채로 둔다
+  if (kind === 'award') q = { ...q, revealed: true }
+  return q
+}
+
+/** 문제 창을 바꾸는 일 (되돌리면 문제 창도 그때로) */
+const QUESTION_KINDS = new Set<UndoKind>(['open', 'reroll', 'cancel', 'award'])
+
 export const useGame = create<GameStore>()(
   persist(
-    (set, get) => ({
-      ...emptyGame(),
-
-      startNewGame(mode) {
-        sendPlayback({ type: 'pause' })
-        // 문제 번호는 게임이 바뀌어도 이어서 센다 (같은 번호면 정답 공개 효과가 안 터진다)
-        set({ ...emptyGame(), active: true, mode, questionSeq: get().questionSeq })
-      },
-      resumeGame(mode) {
-        set((s) => ({ active: true, mode: mode ?? s.mode }))
-      },
-      setMode(mode) {
-        set({ mode })
-      },
-
-      openCell(genreId, eraId) {
-        const s = get()
-        if (s.current) return 'busy'
-        const pool = cellPool(libraryNow().songs, s.usedSongIds, genreId, eraId)
-        if (!pool.length) return 'empty'
-        const song = pickRandom(pool)
-        const seq = s.questionSeq + 1
-        set({
-          questionSeq: seq,
-          usedSongIds: [...s.usedSongIds, song.id],
-          current: { songId: song.id, genreId, eraId, tier: -1, played: false, revealed: false, result: null, seq },
-        })
-        return 'ok'
-      },
-
-      rerollQuestion() {
-        const s = get()
-        const q = s.current
-        if (!q || q.result) return 'busy'
-        const pool = cellPool(libraryNow().songs, s.usedSongIds, q.genreId, q.eraId)
-        if (!pool.length) return 'empty'
-        sendPlayback({ type: 'pause' })
-        const song = pickRandom(pool)
-        const seq = s.questionSeq + 1
-        set({
-          questionSeq: seq,
-          usedSongIds: [...s.usedSongIds, song.id],
-          current: {
-            songId: song.id,
-            genreId: q.genreId,
-            eraId: q.eraId,
-            tier: -1,
-            played: false,
-            revealed: false,
-            result: null,
-            seq,
-          },
-        })
-        return 'ok'
-      },
-
-      dismissQuestion() {
-        const s = get()
-        const q = s.current
-        const effect = closeEffect(q)
-        if (!q) return effect
-        sendPlayback({ type: 'pause' })
-        if (effect === 'pass') {
-          get().award('none')
-        } else if (effect === 'cancel') {
-          set({ usedSongIds: s.usedSongIds.filter((id) => id !== q.songId) })
-        }
-        set({ current: null })
-        return effect
-      },
-
-      playClip(index) {
-        const q = get().current
-        if (!q) return
-        const seconds = libraryNow().settings.clipSeconds[index]
-        if (!seconds) return
-        set({ current: markPlayed(q, index) })
-        sendPlayback({ type: 'clip', seconds })
-      },
-
-      togglePlay() {
-        const q = get().current
-        if (!q) return
-        // 누른 순간 보이는 상태로 한 번만 정하고, 플레이어 창에는 그 결정을 그대로 보낸다
-        // (진행자 화면에서는 상태가 조금 늦게 오므로 받는 창이 다시 판단하면 어긋날 수 있다)
-        const st = usePlayerStatus.getState().state
-        const starting = st !== 'playing' && st !== 'buffering'
-        if (starting) {
-          set({ current: markPlayed(q, null) })
-          sendPlayback({ type: 'play' })
-        } else {
-          sendPlayback({ type: 'pause' })
-        }
-      },
-
-      seekTo(seconds) {
-        const q = get().current
-        if (!q) return
-        set({ current: markPlayed(q, null) })
-        sendPlayback({ type: 'seek', to: seconds })
-      },
-
-      toStart() {
-        if (get().current) sendPlayback({ type: 'toStart' })
-      },
-
-      stopPlayback() {
-        sendPlayback({ type: 'pause' })
-      },
-
-      reveal() {
-        const q = get().current
-        if (q && !q.revealed) set({ current: { ...q, revealed: true } })
-      },
-
-      award(teamId) {
+    (set, get) => {
+      /** 맞힌 팀 결정 (close면 결과를 띄우지 않고 바로 닫는다: 들려준 문제를 그냥 닫을 때) */
+      const resolve = (teamId: Id | 'none', close: boolean) => {
         const s = get()
         const q = s.current
         if (!q || q.result) return
@@ -198,18 +193,12 @@ export const useGame = create<GameStore>()(
           scores[teamId] = scoreOf(scores, teamId) + points
           winner = winnerFor(scores, s.winnerTeamId, teamId)
         }
-        const entry: HistoryEntry = {
-          kind: 'answer',
-          teamId,
-          points,
-          songId: q.songId,
-          turnBefore: s.turnIndex,
-          winnerBefore: s.winnerTeamId,
-        }
+        const label = teamId === 'none' ? '아무도 못 맞힘 처리' : `정답 처리 (${teamName(teamId)} +${points}점)`
         set({
           scores,
-          current: { ...q, revealed: true, result: { teamId, points } },
-          history: [...s.history, entry],
+          current: close ? null : { ...q, revealed: true, result: { teamId, points } },
+          log: [...s.log, songLog(s, 'answer', q, teamId, points)],
+          logSeq: s.logSeq + 1,
           turnIndex: (s.turnIndex + 1) % Math.max(1, lib.teams.length),
           winnerTeamId: winner,
           winnerDismissed: winner !== s.winnerTeamId ? false : s.winnerDismissed,
@@ -217,62 +206,227 @@ export const useGame = create<GameStore>()(
             teamId !== 'none' && points !== 0
               ? { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId, delta: points }
               : s.lastScoreEvent,
+          undoStack: withUndo(s, 'award', label, q.songId),
         })
-      },
+      }
 
-      adjustScore(teamId, delta) {
-        const s = get()
-        if (!delta) return
-        const scores = { ...s.scores, [teamId]: scoreOf(s.scores, teamId) + delta }
-        // 빼는 쪽도 다시 판정한다: 잘못 준 점수를 −100으로 고치면 우승이 풀리고, 다음 진짜 우승 때 다시 우승 화면이 뜬다
-        const winner = winnerFor(scores, s.winnerTeamId, teamId)
-        set({
-          scores,
-          history: [
-            ...s.history,
-            { kind: 'adjust', teamId, points: delta, songId: null, turnBefore: s.turnIndex, winnerBefore: s.winnerTeamId },
-          ],
-          winnerTeamId: winner,
-          winnerDismissed: winner !== s.winnerTeamId ? false : s.winnerDismissed,
-          lastScoreEvent: { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId, delta },
-        })
-      },
+      return {
+        ...emptyGame(),
 
-      undo() {
-        const s = get()
-        const entry = s.history[s.history.length - 1]
-        if (!entry) return null
-        const scores = { ...s.scores }
-        if (entry.teamId !== 'none') scores[entry.teamId] = scoreOf(scores, entry.teamId) - entry.points
-        let current = s.current
-        // 그 문제가 아직 열려 있을 때만 결과를 지우고 차례도 되돌린다.
-        // 이미 닫힌 문제는 다시 풀 수 없으니(이미 나온 곡) 차례는 넘어간 그대로 두고 점수만 되돌린다.
-        // 점수 조정(adjust)은 원래 차례를 바꾸지 않았으므로 차례를 건드리지 않는다.
-        const reopen = entry.kind === 'answer' && !!current && current.songId === entry.songId && !!current.result
-        if (reopen && current) current = { ...current, result: null }
-        const winner = winnerFor(scores, entry.winnerBefore)
-        set({
-          scores,
-          current,
-          history: s.history.slice(0, -1),
-          turnIndex: reopen ? entry.turnBefore : s.turnIndex,
-          winnerTeamId: winner,
-          winnerDismissed: winner && winner === s.winnerTeamId ? s.winnerDismissed : false,
-          lastScoreEvent:
-            entry.teamId !== 'none' && entry.points !== 0
-              ? { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId: entry.teamId, delta: -entry.points }
-              : s.lastScoreEvent,
-        })
-        return entry
-      },
+        startNewGame(mode) {
+          sendPlayback({ type: 'pause' })
+          // 문제 번호는 게임이 바뀌어도 이어서 센다 (같은 번호면 정답 공개 효과가 안 터진다)
+          set({ ...emptyGame(), active: true, mode, questionSeq: get().questionSeq })
+        },
+        resumeGame(mode) {
+          set((s) => ({ active: true, mode: mode ?? s.mode }))
+        },
+        setMode(mode) {
+          set({ mode })
+        },
 
-      dismissWinner() {
-        set({ winnerDismissed: true })
-      },
-    }),
+        openCell(genreId, eraId) {
+          const s = get()
+          if (s.current) return 'busy'
+          const pool = cellPool(libraryNow().songs, s.usedSongIds, genreId, eraId)
+          if (!pool.length) return 'empty'
+          const song = pickRandom(pool)
+          const seq = s.questionSeq + 1
+          set({
+            questionSeq: seq,
+            usedSongIds: [...s.usedSongIds, song.id],
+            current: { songId: song.id, genreId, eraId, tier: -1, played: false, revealed: false, result: null, seq },
+            undoStack: withUndo(s, 'open', `칸 열기 (${cellName(genreId, eraId)})`, song.id),
+          })
+          return 'ok'
+        },
+
+        rerollQuestion() {
+          const s = get()
+          const q = s.current
+          if (!q || q.result) return 'busy'
+          const pool = cellPool(libraryNow().songs, s.usedSongIds, q.genreId, q.eraId)
+          if (!pool.length) return 'empty'
+          sendPlayback({ type: 'pause' })
+          const song = pickRandom(pool)
+          const seq = s.questionSeq + 1
+          set({
+            questionSeq: seq,
+            usedSongIds: [...s.usedSongIds, song.id],
+            current: {
+              songId: song.id,
+              genreId: q.genreId,
+              eraId: q.eraId,
+              tier: -1,
+              played: false,
+              revealed: false,
+              result: null,
+              seq,
+            },
+            log: [...s.log, songLog(s, 'skip', q, 'none', 0)],
+            logSeq: s.logSeq + 1,
+            undoStack: withUndo(s, 'reroll', '다른 곡 뽑기', q.songId),
+          })
+          return 'ok'
+        },
+
+        cancelQuestion() {
+          const s = get()
+          const q = s.current
+          if (!q || q.result) return false
+          sendPlayback({ type: 'pause' })
+          set({
+            current: null,
+            usedSongIds: s.usedSongIds.filter((id) => id !== q.songId),
+            undoStack: withUndo(s, 'cancel', `문제 취소 (${cellName(q.genreId, q.eraId)})`, q.songId),
+          })
+          return true
+        },
+
+        dismissQuestion() {
+          const q = get().current
+          const effect = closeEffect(q)
+          if (!q) return effect
+          sendPlayback({ type: 'pause' })
+          if (effect === 'close') set({ current: null })
+          else if (effect === 'cancel') get().cancelQuestion()
+          else resolve('none', true)
+          return effect
+        },
+
+        playClip(index) {
+          const q = get().current
+          if (!q) return
+          const seconds = libraryNow().settings.clipSeconds[index]
+          if (!seconds) return
+          set({ current: markPlayed(q, index) })
+          sendPlayback({ type: 'clip', seconds })
+        },
+
+        togglePlay() {
+          const q = get().current
+          if (!q) return
+          // 누른 순간 보이는 상태로 한 번만 정하고, 플레이어 창에는 그 결정을 그대로 보낸다
+          // (진행자 화면에서는 상태가 조금 늦게 오므로 받는 창이 다시 판단하면 어긋날 수 있다)
+          const st = usePlayerStatus.getState().state
+          const starting = st !== 'playing' && st !== 'buffering'
+          if (starting) {
+            set({ current: markPlayed(q, null) })
+            sendPlayback({ type: 'play' })
+          } else {
+            sendPlayback({ type: 'pause' })
+          }
+        },
+
+        seekTo(seconds) {
+          const q = get().current
+          if (!q) return
+          set({ current: markPlayed(q, null) })
+          sendPlayback({ type: 'seek', to: seconds })
+        },
+
+        toStart() {
+          if (get().current) sendPlayback({ type: 'toStart' })
+        },
+
+        stopPlayback() {
+          sendPlayback({ type: 'pause' })
+        },
+
+        reveal() {
+          const q = get().current
+          if (q && !q.revealed) set({ current: { ...q, revealed: true } })
+        },
+
+        award(teamId) {
+          resolve(teamId, false)
+        },
+
+        adjustScore(teamId, delta) {
+          const s = get()
+          if (!delta) return
+          const scores = { ...s.scores, [teamId]: scoreOf(s.scores, teamId) + delta }
+          // 빼는 쪽도 다시 판정한다: 잘못 준 점수를 빼서 고치면 우승이 풀리고, 다음 진짜 우승 때 다시 우승 화면이 뜬다
+          const winner = winnerFor(scores, s.winnerTeamId, teamId)
+          const entry: LogEntry = {
+            id: s.logSeq + 1,
+            kind: 'adjust',
+            teamId,
+            points: delta,
+            songId: null,
+            title: '',
+            artist: '',
+            genreId: null,
+            eraId: null,
+            revealed: true,
+            voided: false,
+          }
+          set({
+            scores,
+            log: [...s.log, entry],
+            logSeq: s.logSeq + 1,
+            winnerTeamId: winner,
+            winnerDismissed: winner !== s.winnerTeamId ? false : s.winnerDismissed,
+            lastScoreEvent: { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId, delta },
+            undoStack: withUndo(s, 'adjust', `점수 조정 (${teamName(teamId)} ${signed(delta)}점)`, null),
+          })
+        },
+
+        undo() {
+          const s = get()
+          const entry = s.undoStack[s.undoStack.length - 1]
+          if (!entry) return null
+          const lib = libraryNow()
+          const b = entry.before
+
+          // 문제 창: 문제를 바꾼 일이면 그때 문제로 (그 곡이 그사이 지워졌으면 닫힌 채로), 아니면 지금 그대로
+          let current = s.current
+          if (QUESTION_KINDS.has(entry.kind) || (entry.kind === 'void' && !s.current)) {
+            const exists = b.current && lib.songs.some((x) => x.id === b.current!.songId)
+            current = b.current && exists ? restoredQuestion(entry.kind, b.current, s.current) : null
+          }
+
+          // 차례: 그때 차례였던 팀 (팀 순서가 바뀌었어도 같은 팀)
+          const len = lib.teams.length
+          const byId = b.turnTeamId ? lib.teams.findIndex((t) => t.id === b.turnTeamId) : -1
+          const turnIndex = byId >= 0 ? byId : len ? ((b.turnIndex % len) + len) % len : 0
+
+          const winner = pickWinner(lib.teams, b.scores, lib.settings.targetScore, b.winnerTeamId)
+
+          // 점수판 애니메이션: 가장 크게 바뀐 팀 하나
+          let lastScoreEvent = s.lastScoreEvent
+          let biggest = 0
+          for (const t of lib.teams) {
+            const d = scoreOf(b.scores, t.id) - scoreOf(s.scores, t.id)
+            if (Math.abs(d) > Math.abs(biggest)) {
+              biggest = d
+              lastScoreEvent = { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId: t.id, delta: d }
+            }
+          }
+
+          if (s.current?.songId !== current?.songId) sendPlayback({ type: 'pause' })
+          set({
+            scores: b.scores,
+            usedSongIds: b.usedSongIds,
+            turnIndex,
+            current,
+            log: b.log,
+            winnerTeamId: winner,
+            winnerDismissed: winner && winner === b.winnerTeamId ? b.winnerDismissed : false,
+            lastScoreEvent,
+            undoStack: s.undoStack.slice(0, -1),
+          })
+          return { kind: entry.kind, label: entry.label, reopened: !s.current && !!current, closed: !!s.current && !current }
+        },
+
+        dismissWinner() {
+          set({ winnerDismissed: true })
+        },
+      }
+    },
     {
       name: 'introquiz:game:v2',
-      version: 1,
+      version: 2,
       storage: appStorage,
       partialize: (s): GameState => ({
         active: s.active,
@@ -281,12 +435,44 @@ export const useGame = create<GameStore>()(
         usedSongIds: s.usedSongIds,
         turnIndex: s.turnIndex,
         current: s.current,
-        history: s.history,
+        log: s.log,
+        logSeq: s.logSeq,
+        undoStack: s.undoStack,
         winnerTeamId: s.winnerTeamId,
         winnerDismissed: s.winnerDismissed,
         lastScoreEvent: s.lastScoreEvent,
         questionSeq: s.questionSeq,
       }),
+      // 1 → 2: 점수 기록(history)이 진행 기록(log) + 되돌리기(undoStack)로 바뀌었다
+      migrate: (persisted, version) => {
+        const p = (persisted && typeof persisted === 'object' ? persisted : {}) as Record<string, unknown>
+        if (version >= 2) return p as unknown as GameState
+        const history = Array.isArray(p.history) ? (p.history as Record<string, unknown>[]) : []
+        const songs = useLibrary.getState().songs
+        const log: LogEntry[] = []
+        for (const h of history) {
+          if (!h || typeof h !== 'object') continue
+          const kind = h.kind === 'adjust' ? 'adjust' : 'answer'
+          const songId = typeof h.songId === 'string' ? h.songId : null
+          const song = songId ? songs.find((x) => x.id === songId) : undefined
+          log.push({
+            id: log.length + 1,
+            kind,
+            teamId: typeof h.teamId === 'string' ? h.teamId : 'none',
+            points: typeof h.points === 'number' ? h.points : 0,
+            songId,
+            title: song?.title ?? '',
+            artist: song?.artist ?? '',
+            genreId: song?.genreId ?? null,
+            eraId: song?.eraId ?? null,
+            revealed: true,
+            voided: false,
+          })
+        }
+        const rest = { ...p }
+        delete rest.history
+        return { ...rest, log, logSeq: log.length, undoStack: [] } as unknown as GameState
+      },
     },
   ),
 )
@@ -297,6 +483,7 @@ export const useGame = create<GameStore>()(
  */
 if (!isAudienceWindow) {
   // 설정에서 팀을 지우거나 순서를 바꾸면 차례가 같은 팀에 남게, 목표 점수가 바뀌면 우승 팀을 다시 판정
+  // (되돌리기 기록은 차례를 팀 id로도 기억하므로 따로 고치지 않는다)
   useLibrary.subscribe((lib, prev) => {
     const teamsChanged = lib.teams !== prev.teams
     if (!teamsChanged && lib.settings.targetScore === prev.settings.targetScore) return
@@ -307,15 +494,6 @@ if (!isAudienceWindow) {
     if (teamsChanged) {
       const turnIndex = remapTurnIndex(prev.teams, lib.teams, g.turnIndex)
       if (turnIndex !== g.turnIndex) patch.turnIndex = turnIndex
-      // 되돌리기로 돌아갈 차례도 같은 팀을 가리키게
-      let historyChanged = false
-      const history = g.history.map((h) => {
-        const turnBefore = remapTurnIndex(prev.teams, lib.teams, h.turnBefore)
-        if (turnBefore === h.turnBefore) return h
-        historyChanged = true
-        return { ...h, turnBefore }
-      })
-      if (historyChanged) patch.history = history
     }
     // 우승 팀이 삭제됐거나 목표 아래가 됐으면 풀고, 우승 팀이 없는데 목표를 넘은 팀이 있으면 그 팀이 우승
     const winner = pickWinner(lib.teams, g.scores, lib.settings.targetScore, g.winnerTeamId)
@@ -332,8 +510,8 @@ if (!isAudienceWindow) {
   })
 }
 
-/** 게임 상태만 꺼낸다 (동기화 메시지용) */
-export function gameSnapshot(): GameState {
+/** 게임 화면 창으로 보낼 게임 상태 (되돌리기 기록은 그 창에 필요 없어서 뺀다) */
+export function gameSnapshot(): SyncedGameState {
   const s = useGame.getState()
   return {
     active: s.active,
@@ -342,7 +520,8 @@ export function gameSnapshot(): GameState {
     usedSongIds: s.usedSongIds,
     turnIndex: s.turnIndex,
     current: s.current,
-    history: s.history,
+    log: s.log,
+    logSeq: s.logSeq,
     winnerTeamId: s.winnerTeamId,
     winnerDismissed: s.winnerDismissed,
     lastScoreEvent: s.lastScoreEvent,

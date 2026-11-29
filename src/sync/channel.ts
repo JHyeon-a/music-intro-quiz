@@ -1,4 +1,4 @@
-import type { GameState, Library } from '../types'
+import type { Library, SyncedGameState } from '../types'
 import type { PlayerStatus } from '../lib/youtube'
 import type { PlaybackCommand } from './playback'
 
@@ -7,7 +7,7 @@ export type SyncMessage =
   /** 게임 화면 창이 열리면 보냄 → 진행자 창이 state로 답한다 */
   | { type: 'hello' }
   /** 진행자 창 → 게임 화면: 전체 상태 (바뀔 때마다) */
-  | { type: 'state'; library: Library; game: GameState }
+  | { type: 'state'; library: Library; game: SyncedGameState }
   /** 진행자 창 → 게임 화면: 재생 명령 */
   | { type: 'playback'; cmd: PlaybackCommand }
   /** 진행자 창 → 게임 화면: 살아 있다는 신호 (1초마다, 상태가 안 바뀌어도 연결 끊김으로 보지 않게) */

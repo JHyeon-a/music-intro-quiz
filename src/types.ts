@@ -81,13 +81,54 @@ export interface ScoreEvent {
   delta: number
 }
 
-export interface HistoryEntry {
-  kind: 'answer' | 'adjust'
+/** 진행 기록 한 줄 */
+export interface LogEntry {
+  /** 게임 안에서 하나뿐인 번호 (1부터) */
+  id: number
+  /**
+   * answer: 문제 결과 (맞힘·아무도 못 맞힘)
+   * skip: "다른 곡 뽑기"로 넘긴 곡
+   * adjust: 점수판에서 직접 고친 점수
+   */
+  kind: 'answer' | 'skip' | 'adjust'
   teamId: Id | 'none'
+  /** answer: 받은 점수(못 맞히면 0), adjust: 더하거나 뺀 점수, skip: 0 */
   points: number
   songId: Id | null
-  turnBefore: number
-  winnerBefore: Id | null
+  /** 그때의 곡 제목·가수 (곡이 지워져도 기록에 남게) */
+  title: string
+  artist: string
+  genreId: Id | null
+  eraId: Id | null
+  /** 정답을 공개한 뒤 처리했는지 (아니면 한 화면 모드의 기록 창에서 제목을 가린다) */
+  revealed: boolean
+  /** 무효 처리됨: 받은 점수는 취소되고 곡은 다시 뽑힐 수 있다 */
+  voided: boolean
+}
+
+/** 되돌리기로 돌아갈 게임 상태 */
+export interface GameCore {
+  scores: Record<Id, number>
+  usedSongIds: Id[]
+  turnIndex: number
+  /** 그때 차례였던 팀 (그 뒤에 팀 순서가 바뀌어도 같은 팀으로 돌아가게) */
+  turnTeamId: Id | null
+  current: QuestionState | null
+  log: LogEntry[]
+  winnerTeamId: Id | null
+  winnerDismissed: boolean
+}
+
+export type UndoKind = 'open' | 'reroll' | 'cancel' | 'award' | 'adjust' | 'turn' | 'reassign' | 'void'
+
+/** 되돌리기 한 칸: 무엇을 했는지 + 하기 직전의 게임 상태 */
+export interface UndoEntry {
+  kind: UndoKind
+  /** 사람이 읽을 설명 ("정답 처리 (2팀 +100점)") */
+  label: string
+  /** 관련 곡 (문제 창의 되돌리기가 "이 문제의 정답 처리"인지 확인할 때) */
+  songId: Id | null
+  before: GameCore
 }
 
 export interface GameState {
@@ -100,7 +141,12 @@ export interface GameState {
   /** 칸을 고를 차례인 팀 (teams 배열 인덱스, teams.length로 나눈 나머지로 읽는다) */
   turnIndex: number
   current: QuestionState | null
-  history: HistoryEntry[]
+  /** 진행 기록 (정답 처리, 넘긴 곡, 점수 조정) */
+  log: LogEntry[]
+  /** 기록 번호를 매기는 데 쓴다 (게임 안에서 줄지 않음) */
+  logSeq: number
+  /** 되돌리기 (최근 것이 끝). 게임 화면 창으로는 보내지 않는다. */
+  undoStack: UndoEntry[]
   winnerTeamId: Id | null
   /** 우승 화면을 닫고 계속하는 중 */
   winnerDismissed: boolean
@@ -108,3 +154,6 @@ export interface GameState {
   /** 문제를 열 때마다 증가 */
   questionSeq: number
 }
+
+/** 게임 화면 창으로 보내는 게임 상태 (되돌리기 기록은 빼고) */
+export type SyncedGameState = Omit<GameState, 'undoStack'>

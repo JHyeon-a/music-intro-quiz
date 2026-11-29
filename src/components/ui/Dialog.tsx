@@ -63,8 +63,10 @@ export function Dialog({
       ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0)
     const t = window.setTimeout(() => {
       const list = focusables()
+      // data-autofocus가 붙은 요소가 있으면 그쪽 (예: 되돌리기 어려운 선택지 대신 "계속 진행"에)
+      const preferred = list.find((el) => el.hasAttribute('data-autofocus'))
       const firstInput = list.find((el) => el.matches('input,select,textarea'))
-      ;(firstInput ?? list[0] ?? panel)?.focus()
+      ;(preferred ?? firstInput ?? list[0] ?? panel)?.focus()
     }, 30)
     const onKey = (e: KeyboardEvent) => {
       if (!isTop()) return

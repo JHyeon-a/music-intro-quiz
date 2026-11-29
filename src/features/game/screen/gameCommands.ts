@@ -5,20 +5,19 @@
 import type { GameMode } from '../../../types'
 import { playSfx } from '../../../lib/sfx'
 import { useGame } from '../../../store/game'
-import { useLibrary } from '../../../store/library'
 import { toast } from '../../../store/ui'
 import { describeUndo } from './gameText'
 
-/** 마지막 점수 기록을 되돌리고 무엇을 되돌렸는지 알려 준다 */
-export function undoLastScore(): void {
-  const entry = useGame.getState().undo()
-  if (!entry) {
+/** 마지막으로 한 일을 되돌리고 무엇을 되돌렸는지 알려 준다 */
+export function undoLast(): void {
+  const result = useGame.getState().undo()
+  if (!result) {
     playSfx('error')
-    toast('되돌릴 점수가 없어요')
+    toast('되돌릴 게 없어요')
     return
   }
   playSfx('select')
-  toast(describeUndo(entry, useLibrary.getState().teams), 'success')
+  toast(describeUndo(result), 'success')
 }
 
 /** 점수·진행을 지우고 새 게임 */

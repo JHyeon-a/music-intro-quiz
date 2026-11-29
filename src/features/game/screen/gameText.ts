@@ -1,7 +1,7 @@
 /**
  * 게임 화면들(한 화면·진행자·관객)이 같이 쓰는 문구 만들기.
  */
-import type { HistoryEntry, Team } from '../../../types'
+import type { UndoResult } from '../../../store/game'
 
 /** 1000 → "1,000" */
 export function formatScore(n: number): string {
@@ -20,14 +20,8 @@ export function clipSummary(clipSeconds: readonly number[]): string {
   return clipSeconds.map((s) => `${s}초`).join(' · ')
 }
 
-function teamName(teams: Team[], id: string): string {
-  return teams.find((t) => t.id === id)?.name ?? '삭제된 팀'
-}
-
-/** 되돌린 기록을 사람이 읽을 문장으로 */
-export function describeUndo(entry: HistoryEntry, teams: Team[]): string {
-  if (entry.teamId === 'none') return "'아무도 못 맞힘' 처리를 되돌렸어요"
-  const name = teamName(teams, entry.teamId)
-  if (entry.kind === 'adjust') return `${name} 점수 조정(${signedPoints(entry.points)}점)을 되돌렸어요`
-  return `${name} 정답(${signedPoints(entry.points)}점)을 되돌렸어요`
+/** 되돌린 일을 사람이 읽을 문장으로 ("되돌렸어요: 정답 처리 (2팀 +100점) · 문제를 다시 열었어요") */
+export function describeUndo(result: UndoResult): string {
+  const after = result.reopened ? ' · 문제를 다시 열었어요' : result.closed ? ' · 문제를 닫았어요' : ''
+  return `되돌렸어요: ${result.label}${after}`
 }

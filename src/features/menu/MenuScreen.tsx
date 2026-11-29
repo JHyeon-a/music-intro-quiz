@@ -208,7 +208,7 @@ export function MenuScreen() {
   const songCount = useLibrary((s) => s.songs.length)
   const teamCount = useLibrary((s) => s.teams.length)
   const targetScore = useLibrary((s) => s.settings.targetScore)
-  const canResume = useGame((s) => s.active && (s.history.length > 0 || s.usedSongIds.length > 0))
+  const canResume = useGame((s) => s.active && (s.log.length > 0 || s.usedSongIds.length > 0))
   const gameMode = useGame((s) => s.mode)
   const usedCount = useGame((s) => s.usedSongIds.length)
 
@@ -227,7 +227,7 @@ export function MenuScreen() {
   /** 진행 중인 게임이 있는지 (최신 상태로 다시 읽는다) */
   const gameInProgress = () => {
     const g = useGame.getState()
-    return g.active && (g.history.length > 0 || g.usedSongIds.length > 0)
+    return g.active && (g.log.length > 0 || g.usedSongIds.length > 0)
   }
 
   /** 새 게임을 시작할 수 있는지 확인. 안 되면 이유를 알려 준다. */

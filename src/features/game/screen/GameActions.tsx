@@ -4,7 +4,7 @@ import { ConfirmDialog, PixelButton, type ButtonSize } from '../../../components
 import { playSfx } from '../../../lib/sfx'
 import { useGame } from '../../../store/game'
 import { useUi } from '../../../store/ui'
-import { restartGame, undoLastScore } from './gameCommands'
+import { restartGame, undoLast } from './gameCommands'
 
 interface ActionProps {
   size?: ButtonSize
@@ -29,10 +29,10 @@ export function MenuButton({ size = 'md', className }: ActionProps) {
   )
 }
 
-/** 마지막 점수 되돌리기 */
+/** 마지막으로 한 일 되돌리기 (칸 열기·곡 뽑기·정답 처리·점수 조정 등) */
 export function UndoButton({ size = 'md', className }: ActionProps) {
   return (
-    <PixelButton size={size} className={className} onClick={undoLastScore}>
+    <PixelButton size={size} className={className} onClick={undoLast}>
       되돌리기
     </PixelButton>
   )
