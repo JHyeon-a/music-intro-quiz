@@ -1,0 +1,78 @@
+import { useId, type ReactNode } from 'react'
+import { PixelSprite, SPRITES } from '../../components/pixel'
+import { PixelButton } from '../../components/ui'
+import { playSfx } from '../../lib/sfx'
+import { useGame } from '../../store/game'
+import { turnTeam } from '../../store/gameLogic'
+import { useLibrary } from '../../store/library'
+import { useUi } from '../../store/ui'
+import { clipSummary } from '../game/screen/gameText'
+import { useSongStock } from '../game/screen/useSongStock'
+
+function Tip({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span aria-hidden className="mt-[0.45em] size-1.5 shrink-0 bg-gold-400" />
+      <span>{children}</span>
+    </li>
+  )
+}
+
+/** 진행자 화면 오른쪽 (열린 문제가 없을 때): 다음 차례 + 진행 팁 */
+export function NextTurnPanel() {
+  const teams = useLibrary((s) => s.teams)
+  const clips = useLibrary((s) => s.settings.clips)
+  const turnIndex = useGame((s) => s.turnIndex)
+  const go = useUi((s) => s.go)
+  const { total, remaining } = useSongStock()
+  const team = turnTeam(teams, turnIndex)
+  const tipsId = useId()
+
+  let note: ReactNode = '이 팀이 고른 칸을 왼쪽 게임판에서 눌러 주세요.'
+  if (total === 0) note = '등록된 곡이 없어요. 곡 관리에서 먼저 곡을 추가해 주세요.'
+  else if (remaining === 0) note = '모든 곡이 나왔어요. 새 게임으로 다시 시작할 수 있어요.'
+
+  return (
+    <>
+      <section className="px-frame bg-night-800 p-5 sm:p-6">
+        <div className="flex items-center gap-4">
+          <PixelSprite sprite={SPRITES.santa} scale={3} fps={2} />
+          <div className="min-w-0" aria-live="polite" aria-atomic="true">
+            <p className="font-pixel pixel-crisp text-sm text-mist-300">다음</p>
+            <p className="font-pixel pixel-crisp text-3xl leading-tight break-keep">
+              <span className="text-gold-300">{team?.name ?? '팀 없음'}</span> <span className="text-cream">차례</span>
+            </p>
+          </div>
+        </div>
+        <p className="mt-4 text-sm text-mist-300">{note}</p>
+        {total === 0 && (
+          <PixelButton
+            variant="gold"
+            className="mt-4"
+            onClick={() => {
+              playSfx('select')
+              go('songs')
+            }}
+          >
+            곡 관리로 가기
+          </PixelButton>
+        )}
+      </section>
+
+      <section aria-labelledby={tipsId} className="px-frame px-frame-soft bg-night-800 p-5 sm:p-6">
+        <h2 id={tipsId} className="font-pixel pixel-crisp text-lg text-gold-400">
+          진행 팁
+        </h2>
+        <ul className="mt-4 flex flex-col gap-3 text-sm leading-relaxed text-mist-300">
+          <Tip>칸을 누르면 TV 화면에 문제가 떠요. 정답은 이 화면에만 보여요.</Tip>
+          <Tip>
+            재생 버튼은 <span className="font-pixel pixel-crisp text-gold-300">{clipSummary(clips)}</span>이에요. 자유
+            재생이나 위치 이동을 하면 가장 낮은 점수가 돼요.
+          </Tip>
+          <Tip>맞힌 팀을 고르면 점수와 차례가 바로 넘어가요. 누가 맞혔든 차례는 다음 팀으로 가요.</Tip>
+          <Tip>점수판의 버튼으로 점수를 직접 고칠 수 있고, 실수는 위쪽 되돌리기로 취소해요.</Tip>
+        </ul>
+      </section>
+    </>
+  )
+}
