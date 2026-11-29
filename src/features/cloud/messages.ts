@@ -1,0 +1,67 @@
+import type { CloudPhase, CodeProblem, LoadStatus, PasswordProblem, SaveStatus } from '../../lib/cloud'
+
+/** 코드로 저장/불러오기 창의 문구 */
+
+export type MessageTone = 'success' | 'error' | 'info'
+
+export interface StatusMessage {
+  text: string
+  tone: MessageTone
+  /** 둘째 줄 도움말 */
+  detail?: string
+}
+
+const SHARED = {
+  locked: { text: '비밀번호를 여러 번 틀려서 10분 동안 잠겼어요', tone: 'error', detail: '10분 뒤에 다시 해 주세요.' },
+  invalid: { text: '코드나 비밀번호 형식을 확인해 주세요', tone: 'error' },
+  network: {
+    text: '인터넷 연결이나 서버 설정을 확인해 주세요',
+    tone: 'error',
+    detail: '오래 안 쓰면 Supabase 무료 프로젝트가 잠시 멈춰요. 대시보드에서 다시 켤 수 있어요.',
+  },
+  insecure: { text: 'https 주소에서만 쓸 수 있어요', tone: 'error' },
+  unsupported: { text: '이 브라우저에서는 암호화를 쓸 수 없어요', tone: 'error', detail: '최신 브라우저로 열어 주세요.' },
+  not_configured: { text: '아직 서버가 연결되지 않았어요', tone: 'error' },
+} as const satisfies Record<string, StatusMessage>
+
+const SAVE: Record<SaveStatus, StatusMessage> = {
+  ...SHARED,
+  created: { text: '새로 저장했어요', tone: 'success', detail: '다른 기기에서 같은 코드와 비밀번호로 불러올 수 있어요.' },
+  updated: { text: '덮어써서 저장했어요', tone: 'success' },
+  wrong: {
+    text: '코드가 이미 쓰이고 있거나 비밀번호가 틀렸어요',
+    tone: 'error',
+    detail: '처음 저장하는 거라면 다른 코드를 써 보세요.',
+  },
+  too_large: { text: '곡 세트가 너무 커서 저장할 수 없어요', tone: 'error', detail: '곡 수를 줄이거나 파일로 백업해 주세요.' },
+}
+
+const LOAD: Record<LoadStatus, StatusMessage> = {
+  ...SHARED,
+  ok: { text: '곡 세트를 불러왔어요', tone: 'success' },
+  not_found: { text: '이 코드로 저장된 곡 세트가 없어요', tone: 'error', detail: '코드 철자를 확인해 주세요.' },
+  wrong: { text: '비밀번호가 틀렸어요', tone: 'error' },
+  corrupt: { text: '불러온 데이터를 읽을 수 없어요', tone: 'error' },
+}
+
+export const saveMessage = (status: SaveStatus): StatusMessage => SAVE[status]
+export const loadMessage = (status: LoadStatus): StatusMessage => LOAD[status]
+
+export const CODE_ERRORS: Record<CodeProblem, string> = {
+  empty: '코드를 입력해 주세요',
+  short: '코드는 3자 이상이에요',
+  long: '코드는 40자까지 쓸 수 있어요',
+  chars: '코드에 쓸 수 없는 문자가 들어 있어요',
+}
+
+export const PASSWORD_ERRORS: Record<PasswordProblem, string> = {
+  empty: '비밀번호를 입력해 주세요',
+  short: '비밀번호는 6자 이상이에요',
+}
+
+/** 진행 중 버튼 문구 */
+export function phaseLabel(mode: 'save' | 'load', phase: CloudPhase): string {
+  if (phase === 'derive') return '암호화하는 중…'
+  if (phase === 'decrypt') return '암호를 푸는 중…'
+  return mode === 'save' ? '저장하는 중…' : '불러오는 중…'
+}
