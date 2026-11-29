@@ -59,6 +59,8 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
         setArmed(false)
       }
     }, 1000)
+    // 상태가 안 바뀌어도 게임 화면 창이 끊김으로 보지 않게 가벼운 신호를 보낸다 (전체 상태는 바뀔 때만)
+    const heartbeat = window.setInterval(() => post({ type: 'ping' }), 1000)
     // 이미 열려 있는 게임 화면 창에 알린다
     sendState()
 
@@ -71,6 +73,7 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
       unsubLib()
       unsubMsg()
       window.clearInterval(watchdog)
+      window.clearInterval(heartbeat)
       window.removeEventListener('pagehide', onUnload)
       resetPlayerStatus()
     }
@@ -84,6 +87,7 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
  * - 진행자 창의 상태를 받아 그대로 반영한다 (이 창은 저장하지 않음: store/storage.ts)
  * - 받은 재생 명령을 이 창의 플레이어로 실행한다
  * - 이 창의 플레이어 상태를 진행자 창으로 보낸다
+ * - 진행자 창이 닫히거나(bye) 조용해지면 노래를 멈춘다 (이 창에는 조작 버튼이 없으므로)
  * armed: 사용자가 이 창을 한 번 클릭했는지 (브라우저 자동재생 허용 조건). 바뀌면 진행자 창에 알린다.
  */
 export function useAudienceSync(armed: boolean): { connected: boolean } {
@@ -91,17 +95,34 @@ export function useAudienceSync(armed: boolean): { connected: boolean } {
 
   useEffect(() => {
     let lastSeen = 0
+    let alive = false
+    /** 진행자 창에서 온 메시지는 무엇이든 살아 있다는 뜻 */
+    const seen = () => {
+      lastSeen = Date.now()
+      if (!alive) {
+        alive = true
+        setConnected(true)
+      }
+    }
+    const lost = () => {
+      if (!alive) return
+      alive = false
+      setConnected(false)
+      executeLocalPlayback({ type: 'pause' })
+    }
     const unsubMsg = onSyncMessage((msg) => {
       if (msg.type === 'state') {
-        lastSeen = Date.now()
-        setConnected(true)
+        seen()
         useLibrary.setState(msg.library)
         useGame.setState(msg.game)
       } else if (msg.type === 'playback') {
-        lastSeen = Date.now()
+        seen()
         executeLocalPlayback(msg.cmd)
+      } else if (msg.type === 'ping') {
+        seen()
       } else if (msg.type === 'bye' && msg.from === 'main') {
-        setConnected(false)
+        lastSeen = 0
+        lost()
       }
     })
     post({ type: 'hello' })
@@ -110,10 +131,10 @@ export function useAudienceSync(armed: boolean): { connected: boolean } {
     const statusTimer = window.setInterval(() => {
       post({ type: 'status', status: usePlayerStatus.getState() })
     }, 250)
-    // 진행자 창이 조용하면 hello를 다시 보내 본다
+    // 진행자 창이 3초 넘게 조용하면(신호는 1초마다 온다) 끊긴 것으로 보고 hello를 다시 보내 본다
     const watchdog = window.setInterval(() => {
       if (!lastSeen || Date.now() - lastSeen > 3000) {
-        setConnected(false)
+        lost()
         post({ type: 'hello' })
       }
     }, 1500)

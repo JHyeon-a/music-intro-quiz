@@ -2,10 +2,21 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { GameMode, GameState, HistoryEntry, Id, QuestionState } from '../types'
 import { sendPlayback } from '../sync/playback'
+import { isAudienceWindow } from '../sync/role'
 import { useLibrary } from './library'
 import { usePlayerStatus } from './playerStatus'
 import { appStorage } from './storage'
-import { cellPool, closeEffect, emptyGame, pointsForTier, sortClips, type CloseEffect } from './gameLogic'
+import {
+  cellPool,
+  closeEffect,
+  emptyGame,
+  pickWinner,
+  pointsForTier,
+  remapTurnIndex,
+  scoreOf,
+  sortClips,
+  type CloseEffect,
+} from './gameLogic'
 
 export type OpenResult = 'ok' | 'empty' | 'busy'
 
@@ -58,9 +69,10 @@ function lowerTier(q: QuestionState, tier: number): QuestionState {
   return tier > q.tier ? { ...q, tier } : q
 }
 
-function winnerAfter(scores: Record<Id, number>, teamId: Id, current: Id | null): Id | null {
-  if (current) return current
-  return (scores[teamId] ?? 0) >= libraryNow().settings.targetScore ? teamId : null
+/** 점수가 바뀐 뒤의 우승 팀 (지금 우승 팀이 목표 아래로 내려가면 풀리고, 목표를 넘은 다른 팀이 있으면 그 팀) */
+function winnerFor(scores: Record<Id, number>, current: Id | null, prefer?: Id): Id | null {
+  const { teams, settings } = libraryNow()
+  return pickWinner(teams, scores, settings.targetScore, current, prefer)
 }
 
 export const useGame = create<GameStore>()(
@@ -70,7 +82,8 @@ export const useGame = create<GameStore>()(
 
       startNewGame(mode) {
         sendPlayback({ type: 'pause' })
-        set({ ...emptyGame(), active: true, mode })
+        // 문제 번호는 게임이 바뀌어도 이어서 센다 (같은 번호면 정답 공개 효과가 안 터진다)
+        set({ ...emptyGame(), active: true, mode, questionSeq: get().questionSeq })
       },
       resumeGame(mode) {
         set((s) => ({ active: true, mode: mode ?? s.mode }))
@@ -139,13 +152,17 @@ export const useGame = create<GameStore>()(
       togglePlay() {
         const q = get().current
         if (!q) return
+        // 누른 순간 보이는 상태로 한 번만 정하고, 플레이어 창에는 그 결정을 그대로 보낸다
+        // (진행자 화면에서는 상태가 조금 늦게 오므로 받는 창이 다시 판단하면 점수 단계와 어긋난다)
         const st = usePlayerStatus.getState().state
         const starting = st !== 'playing' && st !== 'buffering'
         if (starting) {
           const last = sortClips(libraryNow().settings.clips).length - 1
           set({ current: lowerTier(q, last) })
+          sendPlayback({ type: 'play' })
+        } else {
+          sendPlayback({ type: 'pause' })
         }
-        sendPlayback({ type: 'toggle' })
       },
 
       seekTo(seconds) {
@@ -178,8 +195,8 @@ export const useGame = create<GameStore>()(
         const scores = { ...s.scores }
         let winner = s.winnerTeamId
         if (teamId !== 'none') {
-          scores[teamId] = (scores[teamId] ?? 0) + points
-          winner = winnerAfter(scores, teamId, s.winnerTeamId)
+          scores[teamId] = scoreOf(scores, teamId) + points
+          winner = winnerFor(scores, s.winnerTeamId, teamId)
         }
         const entry: HistoryEntry = {
           kind: 'answer',
@@ -206,8 +223,9 @@ export const useGame = create<GameStore>()(
       adjustScore(teamId, delta) {
         const s = get()
         if (!delta) return
-        const scores = { ...s.scores, [teamId]: (s.scores[teamId] ?? 0) + delta }
-        const winner = delta > 0 ? winnerAfter(scores, teamId, s.winnerTeamId) : s.winnerTeamId
+        const scores = { ...s.scores, [teamId]: scoreOf(s.scores, teamId) + delta }
+        // 빼는 쪽도 다시 판정한다: 잘못 준 점수를 −100으로 고치면 우승이 풀리고, 다음 진짜 우승 때 다시 우승 화면이 뜬다
+        const winner = winnerFor(scores, s.winnerTeamId, teamId)
         set({
           scores,
           history: [
@@ -225,18 +243,21 @@ export const useGame = create<GameStore>()(
         const entry = s.history[s.history.length - 1]
         if (!entry) return null
         const scores = { ...s.scores }
-        if (entry.teamId !== 'none') scores[entry.teamId] = (scores[entry.teamId] ?? 0) - entry.points
+        if (entry.teamId !== 'none') scores[entry.teamId] = scoreOf(scores, entry.teamId) - entry.points
         let current = s.current
-        if (entry.kind === 'answer' && current && current.songId === entry.songId && current.result) {
-          current = { ...current, result: null }
-        }
+        // 그 문제가 아직 열려 있을 때만 결과를 지우고 차례도 되돌린다.
+        // 이미 닫힌 문제는 다시 풀 수 없으니(이미 나온 곡) 차례는 넘어간 그대로 두고 점수만 되돌린다.
+        // 점수 조정(adjust)은 원래 차례를 바꾸지 않았으므로 차례를 건드리지 않는다.
+        const reopen = entry.kind === 'answer' && !!current && current.songId === entry.songId && !!current.result
+        if (reopen && current) current = { ...current, result: null }
+        const winner = winnerFor(scores, entry.winnerBefore)
         set({
           scores,
           current,
           history: s.history.slice(0, -1),
-          turnIndex: entry.turnBefore,
-          winnerTeamId: entry.winnerBefore,
-          winnerDismissed: entry.winnerBefore ? s.winnerDismissed : false,
+          turnIndex: reopen ? entry.turnBefore : s.turnIndex,
+          winnerTeamId: winner,
+          winnerDismissed: winner && winner === s.winnerTeamId ? s.winnerDismissed : false,
           lastScoreEvent:
             entry.teamId !== 'none' && entry.points !== 0
               ? { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId: entry.teamId, delta: -entry.points }
@@ -269,6 +290,47 @@ export const useGame = create<GameStore>()(
     },
   ),
 )
+
+/*
+ * 게임 밖에서 바뀌는 것에 게임 상태를 맞춘다. 게임 화면 창(audience)은 진행자 창의 상태를
+ * 그대로 받아 보여주기만 하므로 여기서 고치지 않는다 (진행자 창이 고친 상태가 온다).
+ */
+if (!isAudienceWindow) {
+  // 설정에서 팀을 지우거나 순서를 바꾸면 차례가 같은 팀에 남게, 목표 점수가 바뀌면 우승 팀을 다시 판정
+  useLibrary.subscribe((lib, prev) => {
+    const teamsChanged = lib.teams !== prev.teams
+    if (!teamsChanged && lib.settings.targetScore === prev.settings.targetScore) return
+    // (저장된 값 불러오기는 두 store를 만들 때 이미 끝났다: localStorage는 동기)
+    const g = useGame.getState()
+    if (!g.active) return
+    const patch: Partial<GameState> = {}
+    if (teamsChanged) {
+      const turnIndex = remapTurnIndex(prev.teams, lib.teams, g.turnIndex)
+      if (turnIndex !== g.turnIndex) patch.turnIndex = turnIndex
+      // 되돌리기로 돌아갈 차례도 같은 팀을 가리키게
+      let historyChanged = false
+      const history = g.history.map((h) => {
+        const turnBefore = remapTurnIndex(prev.teams, lib.teams, h.turnBefore)
+        if (turnBefore === h.turnBefore) return h
+        historyChanged = true
+        return { ...h, turnBefore }
+      })
+      if (historyChanged) patch.history = history
+    }
+    // 우승 팀이 삭제됐거나 목표 아래가 됐으면 풀고, 우승 팀이 없는데 목표를 넘은 팀이 있으면 그 팀이 우승
+    const winner = pickWinner(lib.teams, g.scores, lib.settings.targetScore, g.winnerTeamId)
+    if (winner !== g.winnerTeamId) {
+      patch.winnerTeamId = winner
+      patch.winnerDismissed = false
+    }
+    if (Object.keys(patch).length) useGame.setState(patch)
+  })
+
+  // 문제 번호는 새 게임·초기화(emptyGame) 뒤에도 줄어들지 않게 (게임 화면 창이 같은 번호를 다시 보면 정답 공개 효과가 안 터진다)
+  useGame.subscribe((s, prev) => {
+    if (s.questionSeq < prev.questionSeq) useGame.setState({ questionSeq: prev.questionSeq })
+  })
+}
 
 /** 게임 상태만 꺼낸다 (동기화 메시지용) */
 export function gameSnapshot(): GameState {

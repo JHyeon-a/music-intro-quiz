@@ -41,9 +41,16 @@ export function parseYouTubeUrl(input: string): ParsedYouTube {
   }
 }
 
+/**
+ * 유튜브 플레이어 스크립트(IFrame API)를 못 불러왔을 때 PlayerStatus.error에 들어가는 값.
+ * 유튜브 오류 코드는 모두 양수라서 겹치지 않는다. 다음 cue/playClip 때 다시 불러 본다.
+ */
+export const YT_LOAD_ERROR = -1
+
 /** 유튜브 오류 코드 → 사용자에게 보여줄 문장 */
 export function youTubeErrorMessage(code: number | null): string {
   if (code == null) return ''
+  if (code === YT_LOAD_ERROR) return '유튜브 플레이어를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
   if (code === 101 || code === 150 || code === 153) {
     return '이 영상은 다른 사이트에서 재생이 막혀 있어요. 음원 영상 같은 다른 링크로 바꿔 주세요.'
   }
@@ -84,25 +91,42 @@ declare global {
 
 let apiPromise: Promise<void> | null = null
 
+/** 스크립트는 받았는데 준비 신호(onYouTubeIframeAPIReady)가 끝내 안 오면 실패로 보고 다음에 다시 시도한다 */
+const API_TIMEOUT_MS = 20000
+
 export function loadYouTubeApi(): Promise<void> {
   if (window.YT?.Player) return Promise.resolve()
   if (apiPromise) return apiPromise
-  apiPromise = new Promise<void>((resolve, reject) => {
+  const attempt = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    let settled = false
+    let timer = 0
+    const fail = () => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      if (apiPromise === attempt) apiPromise = null
+      script.remove()
+      // 반쯤 불러온 YT 객체가 남아 있으면 다음 시도의 스크립트가 아무것도 안 하므로 지운다
+      if (!window.YT?.Player) window.YT = undefined
+      reject(new Error('유튜브 플레이어를 불러오지 못했어요.'))
+    }
     const prev = window.onYouTubeIframeAPIReady
     window.onYouTubeIframeAPIReady = () => {
       prev?.()
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
       resolve()
     }
-    const script = document.createElement('script')
     script.src = 'https://www.youtube.com/iframe_api'
     script.async = true
-    script.onerror = () => {
-      apiPromise = null
-      reject(new Error('유튜브 플레이어를 불러오지 못했어요.'))
-    }
+    script.onerror = fail
+    timer = window.setTimeout(fail, API_TIMEOUT_MS)
     document.head.appendChild(script)
   })
-  return apiPromise
+  apiPromise = attempt
+  return attempt
 }
 
 /* ------------------------------------------------------------------ */
@@ -187,26 +211,30 @@ export class YTController {
     return !!this.player && typeof this.player.getPlayerState === 'function'
   }
 
-  /** 영상을 미리 불러만 둔다 (재생 안 함) */
-  async cue(videoId: string, start: number): Promise<void> {
-    this.error = null
+  /**
+   * 영상을 미리 불러만 둔다 (재생 안 함).
+   * 플레이어 스크립트를 못 불러오면 false로 끝난다 (status().error === YT_LOAD_ERROR). 다시 부르면 다시 시도한다.
+   */
+  async cue(videoId: string, start: number): Promise<boolean> {
+    this.clearVideoError()
     this.clearClip()
     try {
       await this.ensure(videoId, start)
     } catch {
-      return
+      return false
     }
-    if (this.destroyed || !this.player) return
+    if (this.destroyed || !this.player) return true
     if (this.videoId !== videoId) {
       this.videoId = videoId
       this.player.cueVideoById({ videoId, startSeconds: start })
     }
     this.emit()
+    return true
   }
 
   /** start부터 seconds초 재생하고 멈춘다. seconds가 0이면 계속 재생. */
   playClip(videoId: string, start: number, seconds: number): void {
-    this.error = null
+    this.clearVideoError()
     this.clearClip()
     const go = () => {
       const p = this.player
@@ -226,28 +254,25 @@ export class YTController {
       this.ensure(videoId, start)
         .then(go)
         .catch(() => {
-          /* 플레이어 스크립트를 못 불러옴 — ensure가 다음 시도를 허용한다 */
+          /* 플레이어 스크립트를 못 불러옴 — ensure가 오류를 알리고 다음 시도를 허용한다 */
         })
   }
 
-  /** 재생 중이면 일시정지, 멈춰 있으면 그 자리에서 이어서 재생 */
-  toggle(videoId: string, start: number): void {
+  /**
+   * 멈춘 자리에서 이어서 끝까지 재생 (이미 재생 중이면 그대로). 끝까지 갔으면 시작 지점부터.
+   * 아직 준비 전이거나 다른 영상이면 시작 지점부터 재생한다.
+   * 재생할지 멈출지는 명령을 보내는 쪽(store/game.ts)이 한 번만 정하고, 여기서는 그대로 따른다.
+   */
+  resume(videoId: string, start: number): void {
     this.clearClip()
-    this.error = null
+    this.clearVideoError()
     const p = this.player
     if (!this.isReady() || !p || this.videoId !== videoId) {
       this.playClip(videoId, start, 0)
       return
     }
-    const st = p.getPlayerState()
-    if (st === YT_STATE.PLAYING || st === YT_STATE.BUFFERING) {
-      p.pauseVideo()
-    } else if (st === YT_STATE.ENDED) {
-      p.seekTo(start, true)
-      p.playVideo()
-    } else {
-      p.playVideo()
-    }
+    if (p.getPlayerState() === YT_STATE.ENDED) p.seekTo(start, true)
+    p.playVideo()
     this.emit()
   }
 
@@ -334,9 +359,13 @@ export class YTController {
     this.videoId = videoId
     const attempt = loadYouTubeApi().then(
       () =>
-        new Promise<void>((resolve) => {
-          if (this.destroyed || !window.YT) {
+        new Promise<void>((resolve, reject) => {
+          if (this.destroyed) {
             resolve()
+            return
+          }
+          if (!window.YT) {
+            reject(new Error('유튜브 플레이어를 불러오지 못했어요.'))
             return
           }
           this.player = new window.YT.Player(this.mountEl, {
@@ -354,7 +383,10 @@ export class YTController {
               modestbranding: 1,
             },
             events: {
-              onReady: () => resolve(),
+              onReady: () => {
+                if (this.error === YT_LOAD_ERROR) this.error = null
+                resolve()
+              },
               onStateChange: () => this.emit(),
               onError: (e: { data: number }) => {
                 this.error = e.data
@@ -368,10 +400,17 @@ export class YTController {
     this.ready = attempt
     attempt.catch(() => {
       if (this.ready === attempt) this.ready = null
-      this.videoId = null
+      if (this.destroyed) return
+      // videoId는 남겨 둔다: 어느 영상을 불러오다 실패했는지 status()로 알 수 있게
+      this.error = YT_LOAD_ERROR
       this.emit()
     })
     return attempt
+  }
+
+  /** 영상 오류는 새 영상·새 재생 때 지운다. 스크립트 로딩 실패는 실제로 불러올 때까지 남겨 둔다 (다시 시도하는 동안 깜빡이지 않게). */
+  private clearVideoError(): void {
+    if (this.error !== YT_LOAD_ERROR) this.error = null
   }
 
   private armClip(start: number, end: number): void {

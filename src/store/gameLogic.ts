@@ -77,21 +77,69 @@ export function currentPoints(clips: ClipRule[], q: QuestionState | null): numbe
   return pointsForTier(clips, q.tier)
 }
 
+/** 팀 점수 (점수표는 평범한 객체라 toString 같은 상속된 값은 무시한다) */
+export function scoreOf(scores: Record<Id, number>, teamId: Id): number {
+  return Object.hasOwn(scores, teamId) ? scores[teamId] : 0
+}
+
 export function turnTeam(teams: Team[], turnIndex: number): Team | null {
   if (!teams.length) return null
   return teams[((turnIndex % teams.length) + teams.length) % teams.length]
 }
 
+/**
+ * 팀 목록이 바뀐 뒤(삭제·순서 바꾸기·추가) 같은 팀을 가리키는 차례 번호.
+ * 그 팀이 삭제됐으면 원래 순서에서 그다음 팀(= 그 자리를 이어받는 팀)으로.
+ */
+export function remapTurnIndex(before: Team[], after: Team[], turnIndex: number): number {
+  const was = turnTeam(before, turnIndex)
+  if (!was || !after.length) return 0
+  const at = after.findIndex((t) => t.id === was.id)
+  if (at >= 0) return at
+  const from = before.findIndex((t) => t.id === was.id)
+  for (let k = 1; k < before.length; k++) {
+    const next = before[(from + k) % before.length]
+    const j = after.findIndex((t) => t.id === next.id)
+    if (j >= 0) return j
+  }
+  return 0
+}
+
+/**
+ * 우승 팀 판정. 지금 우승 팀이 아직 목표 점수 이상이면 그대로,
+ * 아니면 목표 점수 이상인 팀 중 점수가 가장 높은 팀 (동점이면 prefer, 그다음은 팀 순서). 없으면 null.
+ */
+export function pickWinner(
+  teams: Team[],
+  scores: Record<Id, number>,
+  target: number,
+  current: Id | null,
+  prefer?: Id,
+): Id | null {
+  if (current && teams.some((t) => t.id === current) && scoreOf(scores, current) >= target) return current
+  let best: Id | null = null
+  let bestScore = -Infinity
+  for (const t of teams) {
+    const v = scoreOf(scores, t.id)
+    if (v < target) continue
+    if (v > bestScore || (v === bestScore && t.id === prefer)) {
+      best = t.id
+      bestScore = v
+    }
+  }
+  return best
+}
+
 /** 1위 팀들 (점수가 0보다 클 때만) */
 export function leaderIds(teams: Team[], scores: Record<Id, number>): Set<Id> {
-  const max = Math.max(0, ...teams.map((t) => scores[t.id] ?? 0))
-  return new Set(max > 0 ? teams.filter((t) => (scores[t.id] ?? 0) === max).map((t) => t.id) : [])
+  const max = Math.max(0, ...teams.map((t) => scoreOf(scores, t.id)))
+  return new Set(max > 0 ? teams.filter((t) => scoreOf(scores, t.id) === max).map((t) => t.id) : [])
 }
 
 /** 팀 순위 (1부터, 동점은 같은 순위) */
 export function rankOf(teams: Team[], scores: Record<Id, number>, teamId: Id): number {
-  const mine = scores[teamId] ?? 0
-  return 1 + teams.filter((t) => (scores[t.id] ?? 0) > mine).length
+  const mine = scoreOf(scores, teamId)
+  return 1 + teams.filter((t) => scoreOf(scores, t.id) > mine).length
 }
 
 /**

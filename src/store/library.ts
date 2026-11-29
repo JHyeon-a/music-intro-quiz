@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Category, ClipRule, Id, Library, Song, Team } from '../types'
 import { uid } from '../lib/id'
-import { defaultLibrary, parseLibrary } from '../lib/libraryIO'
+import { MAX_CATEGORIES, MAX_TEAMS, defaultLibrary, parseLibrary } from '../lib/libraryIO'
 import { appStorage } from './storage'
 
 export type SongInput = Omit<Song, 'id' | 'createdAt'>
@@ -83,8 +83,12 @@ export const useLibrary = create<LibraryStore>()(
 
       addTeam(name) {
         set((s) => {
-          if (s.teams.length >= 12) return s
-          const team: Team = { id: uid(), name: clean(name ?? '', 30) || `${s.teams.length + 1}팀` }
+          if (s.teams.length >= MAX_TEAMS) return s
+          // 기본 이름은 아직 안 쓴 "N팀" ([2팀, 3팀]에서 추가해도 3팀이 둘이 되지 않게)
+          const used = new Set(s.teams.map((t) => t.name))
+          let n = s.teams.length + 1
+          while (used.has(`${n}팀`)) n++
+          const team: Team = { id: uid(), name: clean(name ?? '', 30) || `${n}팀` }
           return { teams: [...s.teams, team] }
         })
       },
@@ -101,7 +105,7 @@ export const useLibrary = create<LibraryStore>()(
       addCategory(kind, name) {
         const n = clean(name)
         const list = get().settings[kind]
-        if (!n || list.some((c) => c.name === n) || list.length >= 10) return false
+        if (!n || list.some((c) => c.name === n) || list.length >= MAX_CATEGORIES) return false
         const cat: Category = { id: uid(), name: n }
         set((s) => ({ settings: { ...s.settings, [kind]: [...s.settings[kind], cat] } }))
         return true
@@ -155,7 +159,8 @@ export const useLibrary = create<LibraryStore>()(
       storage: appStorage,
       partialize: (s) => ({ settings: s.settings, teams: s.teams, songs: s.songs }),
       merge: (persisted, current) => {
-        const lib = parseLibrary(persisted)
+        // 이 기기에서 직접 등록한 곡은 곡 수 상한으로 잘라내지 않는다
+        const lib = parseLibrary(persisted, { maxSongs: Infinity })
         return lib ? { ...current, ...lib } : current
       },
     },

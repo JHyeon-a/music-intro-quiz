@@ -3,7 +3,11 @@ import { YTController } from '../lib/youtube'
 import { useGame } from '../store/game'
 import { useLibrary } from '../store/library'
 import { resetPlayerStatus, setPlayerStatus } from '../store/playerStatus'
+import type { Song } from '../types'
 import { registerLocalPlayer, type PlaybackCommand } from './playback'
+
+/** 플레이어 스크립트를 못 불러왔을 때 같은 문제에서 다시 불러 보기까지 */
+const CUE_RETRY_MS = 3000
 
 /**
  * 게임용 유튜브 플레이어를 hostRef 안에 만든다.
@@ -13,7 +17,7 @@ import { registerLocalPlayer, type PlaybackCommand } from './playback'
  * 계속 마운트돼 있어야 한다. 문제 창을 닫을 때 언마운트하지 말고 CSS로 숨길 것.
  * 그래야 다음 문제에서 플레이어를 새로 만들지 않고 바로 재생된다.
  *
- * - 문제가 열리면 그 곡을 미리 불러 둔다 (cue)
+ * - 문제가 열리면 그 곡을 미리 불러 둔다 (cue). 플레이어 스크립트를 못 불러오면 문제가 열려 있는 동안 다시 시도한다.
  * - 문제가 닫히면 멈춘다
  * - 재생 명령(sendPlayback)을 받아 실행한다
  * - 250ms마다 플레이어 상태를 usePlayerStatus에 넣는다
@@ -23,6 +27,7 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
     const host = hostRef.current
     if (!host) return
     const ctl = new YTController(host, { controls: false })
+    let disposed = false
 
     const currentSong = () => {
       const q = useGame.getState().current
@@ -40,8 +45,8 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
         case 'clip':
           ctl.playClip(song.videoId, song.start, cmd.seconds)
           break
-        case 'toggle':
-          ctl.toggle(song.videoId, song.start)
+        case 'play':
+          ctl.resume(song.videoId, song.start)
           break
         case 'seek':
           ctl.seek(cmd.to)
@@ -58,12 +63,30 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
     const unregister = registerLocalPlayer(execute)
 
     let lastSongId: string | null = null
+    let retryTimer: number | null = null
+    const clearRetry = () => {
+      if (retryTimer != null) window.clearTimeout(retryTimer)
+      retryTimer = null
+    }
+    const cueSong = (song: Song) => {
+      void ctl.cue(song.videoId, song.start).then((ok) => {
+        if (ok || disposed || lastSongId !== song.id) return
+        clearRetry()
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null
+          const cur = currentSong()
+          // 그사이 재생 버튼으로 이미 불러왔으면 건드리지 않는다 (cue가 N초 재생을 끊지 않게)
+          if (!disposed && cur && cur.id === lastSongId && !ctl.isReady()) cueSong(cur)
+        }, CUE_RETRY_MS)
+      })
+    }
     const syncCue = () => {
       const song = currentSong()
       const id = song?.id ?? null
       if (id === lastSongId) return
       lastSongId = id
-      if (song) void ctl.cue(song.videoId, song.start)
+      clearRetry()
+      if (song) cueSong(song)
       else ctl.pause()
     }
     syncCue()
@@ -73,6 +96,8 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
     const timer = window.setInterval(() => setPlayerStatus(ctl.status()), 250)
 
     return () => {
+      disposed = true
+      clearRetry()
       unregister()
       unsubGame()
       unsubLib()

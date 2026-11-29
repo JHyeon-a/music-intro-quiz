@@ -4,10 +4,12 @@ import { post } from './channel'
  * 재생 명령. 게임 로직(store/game.ts)이 보내고, 유튜브 플레이어를 가진 창이 실행한다.
  * - 한 화면 모드: 같은 창의 플레이어가 클릭 핸들러 안에서 바로 실행
  * - 진행자 화면 모드: 진행자 창 → BroadcastChannel → 게임 화면 창의 플레이어가 실행
+ * 재생/일시정지는 보내는 쪽이 정해서 play 또는 pause로 보낸다 (받는 창이 다시 판단하지 않게).
  */
 export type PlaybackCommand =
   | { type: 'clip'; seconds: number }
-  | { type: 'toggle' }
+  /** 멈춘 자리에서 이어서 끝까지 재생 (끝났으면 시작 지점부터) */
+  | { type: 'play' }
   | { type: 'seek'; to: number }
   | { type: 'toStart' }
   | { type: 'pause' }

@@ -10,6 +10,8 @@ export type SyncMessage =
   | { type: 'state'; library: Library; game: GameState }
   /** 진행자 창 → 게임 화면: 재생 명령 */
   | { type: 'playback'; cmd: PlaybackCommand }
+  /** 진행자 창 → 게임 화면: 살아 있다는 신호 (1초마다, 상태가 안 바뀌어도 연결 끊김으로 보지 않게) */
+  | { type: 'ping' }
   /** 게임 화면 → 진행자 창: 플레이어 상태 (재생바 표시용) */
   | { type: 'status'; status: PlayerStatus }
   /** 게임 화면 → 진행자 창: 관객 화면 준비 여부 (첫 클릭을 받았는지) */
