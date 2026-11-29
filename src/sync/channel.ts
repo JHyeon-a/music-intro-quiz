@@ -1,0 +1,48 @@
+import type { GameState, Library } from '../types'
+import type { PlayerStatus } from '../lib/youtube'
+import type { PlaybackCommand } from './playback'
+
+/** 진행자 창 ↔ 게임 화면 창 사이의 메시지 */
+export type SyncMessage =
+  /** 게임 화면 창이 열리면 보냄 → 진행자 창이 state로 답한다 */
+  | { type: 'hello' }
+  /** 진행자 창 → 게임 화면: 전체 상태 (바뀔 때마다) */
+  | { type: 'state'; library: Library; game: GameState }
+  /** 진행자 창 → 게임 화면: 재생 명령 */
+  | { type: 'playback'; cmd: PlaybackCommand }
+  /** 게임 화면 → 진행자 창: 플레이어 상태 (재생바 표시용) */
+  | { type: 'status'; status: PlayerStatus }
+  /** 게임 화면 → 진행자 창: 관객 화면 준비 여부 (첫 클릭을 받았는지) */
+  | { type: 'audience'; armed: boolean }
+  /** 창이 닫힐 때 */
+  | { type: 'bye'; from: 'main' | 'audience' }
+
+const CHANNEL_NAME = 'introquiz-sync-v1'
+
+let channel: BroadcastChannel | null = null
+
+function getChannel(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') return null
+  channel ??= new BroadcastChannel(CHANNEL_NAME)
+  return channel
+}
+
+export function isSyncSupported(): boolean {
+  return typeof BroadcastChannel !== 'undefined'
+}
+
+export function post(msg: SyncMessage): void {
+  try {
+    getChannel()?.postMessage(msg)
+  } catch {
+    /* 창이 닫히는 중 */
+  }
+}
+
+export function onSyncMessage(fn: (msg: SyncMessage) => void): () => void {
+  const ch = getChannel()
+  if (!ch) return () => {}
+  const handler = (e: MessageEvent<SyncMessage>) => fn(e.data)
+  ch.addEventListener('message', handler)
+  return () => ch.removeEventListener('message', handler)
+}

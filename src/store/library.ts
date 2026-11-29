@@ -1,0 +1,163 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import type { Category, ClipRule, Id, Library, Song, Team } from '../types'
+import { uid } from '../lib/id'
+import { defaultLibrary, parseLibrary } from '../lib/libraryIO'
+import { appStorage } from './storage'
+
+export type SongInput = Omit<Song, 'id' | 'createdAt'>
+type CategoryKind = 'genres' | 'eras'
+
+interface LibraryActions {
+  addSong(input: SongInput): Song
+  updateSong(id: Id, patch: Partial<SongInput>): void
+  removeSong(id: Id): void
+
+  addTeam(name?: string): void
+  renameTeam(id: Id, name: string): void
+  removeTeam(id: Id): void
+  moveTeam(id: Id, dir: -1 | 1): void
+
+  /** 장르·연도 추가 (이름이 비었거나 중복이면 false) */
+  addCategory(kind: CategoryKind, name: string): boolean
+  renameCategory(kind: CategoryKind, id: Id, name: string): boolean
+  /** 장르·연도를 지우면 그 칸의 곡도 같이 지운다 (UI에서 곡 수를 보여주고 확인받을 것) */
+  removeCategory(kind: CategoryKind, id: Id): void
+  moveCategory(kind: CategoryKind, id: Id, dir: -1 | 1): void
+
+  setClips(clips: ClipRule[]): void
+  setTargetScore(score: number): void
+
+  /** 파일·클라우드에서 불러온 곡 세트로 통째로 바꾼다 */
+  replaceLibrary(lib: Library): void
+  /** 저장·내보내기용 순수 데이터 */
+  snapshot(): Library
+}
+
+export type LibraryStore = Library & LibraryActions
+
+const clean = (name: string, max = 40) => name.replace(/\s+/g, ' ').trim().slice(0, max)
+
+function move<T extends { id: Id }>(list: T[], id: Id, dir: -1 | 1): T[] {
+  const i = list.findIndex((x) => x.id === id)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= list.length) return list
+  const next = [...list]
+  ;[next[i], next[j]] = [next[j], next[i]]
+  return next
+}
+
+export const useLibrary = create<LibraryStore>()(
+  persist(
+    (set, get) => ({
+      ...defaultLibrary(),
+
+      addSong(input) {
+        const song: Song = {
+          ...input,
+          title: clean(input.title, 120),
+          artist: clean(input.artist, 120),
+          id: uid(),
+          createdAt: Date.now(),
+        }
+        set((s) => ({ songs: [...s.songs, song] }))
+        return song
+      },
+      updateSong(id, patch) {
+        set((s) => ({
+          songs: s.songs.map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  ...patch,
+                  title: patch.title != null ? clean(patch.title, 120) : x.title,
+                  artist: patch.artist != null ? clean(patch.artist, 120) : x.artist,
+                }
+              : x,
+          ),
+        }))
+      },
+      removeSong(id) {
+        set((s) => ({ songs: s.songs.filter((x) => x.id !== id) }))
+      },
+
+      addTeam(name) {
+        set((s) => {
+          if (s.teams.length >= 12) return s
+          const team: Team = { id: uid(), name: clean(name ?? '', 30) || `${s.teams.length + 1}팀` }
+          return { teams: [...s.teams, team] }
+        })
+      },
+      renameTeam(id, name) {
+        set((s) => ({ teams: s.teams.map((t) => (t.id === id ? { ...t, name: name.slice(0, 30) } : t)) }))
+      },
+      removeTeam(id) {
+        set((s) => (s.teams.length <= 1 ? s : { teams: s.teams.filter((t) => t.id !== id) }))
+      },
+      moveTeam(id, dir) {
+        set((s) => ({ teams: move(s.teams, id, dir) }))
+      },
+
+      addCategory(kind, name) {
+        const n = clean(name)
+        const list = get().settings[kind]
+        if (!n || list.some((c) => c.name === n) || list.length >= 10) return false
+        const cat: Category = { id: uid(), name: n }
+        set((s) => ({ settings: { ...s.settings, [kind]: [...s.settings[kind], cat] } }))
+        return true
+      },
+      renameCategory(kind, id, name) {
+        const n = clean(name)
+        const list = get().settings[kind]
+        if (!n || list.some((c) => c.name === n && c.id !== id)) return false
+        set((s) => ({
+          settings: { ...s.settings, [kind]: s.settings[kind].map((c) => (c.id === id ? { ...c, name: n } : c)) },
+        }))
+        return true
+      },
+      removeCategory(kind, id) {
+        set((s) => {
+          if (s.settings[kind].length <= 1) return s
+          const key = kind === 'genres' ? 'genreId' : 'eraId'
+          return {
+            settings: { ...s.settings, [kind]: s.settings[kind].filter((c) => c.id !== id) },
+            songs: s.songs.filter((song) => song[key] !== id),
+          }
+        })
+      },
+      moveCategory(kind, id, dir) {
+        set((s) => ({ settings: { ...s.settings, [kind]: move(s.settings[kind], id, dir) } }))
+      },
+
+      setClips(clips) {
+        const next = clips
+          .filter((c) => Number.isFinite(c.seconds) && c.seconds > 0 && Number.isFinite(c.points) && c.points >= 0)
+          .map((c) => ({ seconds: Math.min(600, c.seconds), points: Math.round(c.points) }))
+          .sort((a, b) => a.seconds - b.seconds)
+        if (next.length) set((s) => ({ settings: { ...s.settings, clips: next } }))
+      },
+      setTargetScore(score) {
+        if (!Number.isFinite(score)) return
+        set((s) => ({ settings: { ...s.settings, targetScore: Math.max(100, Math.round(score)) } }))
+      },
+
+      replaceLibrary(lib) {
+        set({ settings: lib.settings, teams: lib.teams, songs: lib.songs })
+      },
+      snapshot() {
+        const { settings, teams, songs } = get()
+        return { settings, teams, songs }
+      },
+    }),
+    {
+      name: 'introquiz:library:v2',
+      version: 1,
+      storage: appStorage,
+      partialize: (s) => ({ settings: s.settings, teams: s.teams, songs: s.songs }),
+      merge: (persisted, current) => {
+        const lib = parseLibrary(persisted)
+        return lib ? { ...current, ...lib } : current
+      },
+    },
+  ),
+)
