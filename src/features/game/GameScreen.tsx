@@ -12,6 +12,7 @@ import { TurnBanner } from './TurnBanner'
 import { WinnerOverlay } from './WinnerOverlay'
 import { QuestionModal } from './question/QuestionModal'
 import { MenuButton, NewGameButton, UndoButton } from './screen/GameActions'
+import { LogButton } from './screen/GameLog'
 import { GameTitle, TargetBadge } from './screen/GameTitle'
 import { clipSummary, formatScore } from './screen/gameText'
 import { useSongStock } from './screen/useSongStock'
@@ -43,6 +44,7 @@ export function GameScreen() {
           <nav aria-label="게임 메뉴" className="flex flex-wrap items-center gap-3">
             <MenuButton />
             <UndoButton />
+            <LogButton hideUnrevealed />
             <NewGameButton mode="single" />
           </nav>
         </header>

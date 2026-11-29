@@ -67,6 +67,16 @@ interface GameActions {
   /** 맞힌 팀 결정 ('none' = 아무도 못 맞힘). 점수·차례·우승을 바로 반영한다. */
   award(teamId: Id | 'none'): void
   adjustScore(teamId: Id, delta: number): void
+  /**
+   * 진행 기록: 지난 문제의 맞힌 팀 바꾸기 ('none' = 아무도 못 맞힘).
+   * 점수만 옮기고 차례는 건드리지 않는다 (누가 맞혔든 차례는 원래 넘어가므로). 바꿨으면 true.
+   */
+  reassignAnswer(logId: number, teamId: Id | 'none'): boolean
+  /**
+   * 진행 기록: 지난 문제·넘긴 곡을 무효로. 받은 점수를 취소하고 곡을 다시 뽑힐 수 있게 한다.
+   * 차례는 그대로. 했으면 true.
+   */
+  voidEntry(logId: number): boolean
   /** 마지막으로 한 일 하나를 되돌린다 (칸 열기·다른 곡 뽑기·문제 취소·정답 처리·점수 조정 등) */
   undo(): UndoResult | null
   dismissWinner(): void
@@ -370,6 +380,69 @@ export const useGame = create<GameStore>()(
             lastScoreEvent: { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId, delta },
             undoStack: withUndo(s, 'adjust', `점수 조정 (${teamName(teamId)} ${signed(delta)}점)`, null),
           })
+        },
+
+        reassignAnswer(logId, teamId) {
+          const s = get()
+          const e = s.log.find((x) => x.id === logId)
+          if (!e || e.kind !== 'answer' || e.voided || e.teamId === teamId) return false
+          if (teamId !== 'none' && !libraryNow().teams.some((t) => t.id === teamId)) return false
+          const scores = { ...s.scores }
+          if (e.teamId !== 'none') scores[e.teamId] = scoreOf(scores, e.teamId) - e.points
+          // 원래 점수가 있었으면 그 점수 그대로 옮기고, 못 맞힘이었으면 지금 정답 점수
+          const points = teamId === 'none' ? 0 : e.points > 0 ? e.points : libraryNow().settings.pointsPerAnswer
+          if (teamId !== 'none') scores[teamId] = scoreOf(scores, teamId) + points
+          const current =
+            s.current?.result && s.current.songId === e.songId
+              ? { ...s.current, result: { teamId, points } }
+              : s.current
+          const winner = winnerFor(scores, s.winnerTeamId, teamId === 'none' ? undefined : teamId)
+          const from = e.teamId === 'none' ? '못 맞힘' : teamName(e.teamId)
+          const to = teamId === 'none' ? '못 맞힘' : teamName(teamId)
+          const nonce = (s.lastScoreEvent?.nonce ?? 0) + 1
+          set({
+            scores,
+            current,
+            log: s.log.map((x) => (x.id === logId ? { ...x, teamId, points } : x)),
+            winnerTeamId: winner,
+            winnerDismissed: winner !== s.winnerTeamId ? false : s.winnerDismissed,
+            lastScoreEvent:
+              teamId !== 'none'
+                ? { nonce, teamId, delta: points }
+                : e.teamId !== 'none' && e.points
+                  ? { nonce, teamId: e.teamId, delta: -e.points }
+                  : s.lastScoreEvent,
+            undoStack: withUndo(s, 'reassign', `맞힌 팀 바꾸기 (${from} → ${to})`, e.songId),
+          })
+          return true
+        },
+
+        voidEntry(logId) {
+          const s = get()
+          const e = s.log.find((x) => x.id === logId)
+          if (!e || e.voided || (e.kind !== 'answer' && e.kind !== 'skip')) return false
+          const scores = { ...s.scores }
+          const lost = e.kind === 'answer' && e.teamId !== 'none' ? e.points : 0
+          if (lost && e.teamId !== 'none') scores[e.teamId] = scoreOf(scores, e.teamId) - lost
+          // 그 문제의 결과 창이 아직 떠 있으면 닫는다 (다시 뽑힐 곡이 열린 채 남지 않게)
+          const current = s.current && s.current.songId === e.songId ? null : s.current
+          if (current !== s.current) sendPlayback({ type: 'pause' })
+          const winner = winnerFor(scores, s.winnerTeamId)
+          const name = e.title ? `'${e.title}'` : '곡'
+          set({
+            scores,
+            current,
+            usedSongIds: e.songId ? s.usedSongIds.filter((id) => id !== e.songId) : s.usedSongIds,
+            log: s.log.map((x) => (x.id === logId ? { ...x, voided: true } : x)),
+            winnerTeamId: winner,
+            winnerDismissed: winner !== s.winnerTeamId ? false : s.winnerDismissed,
+            lastScoreEvent:
+              lost && e.teamId !== 'none'
+                ? { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId: e.teamId, delta: -lost }
+                : s.lastScoreEvent,
+            undoStack: withUndo(s, 'void', lost ? `문제 무효 (${name})` : `곡 되살리기 (${name})`, e.songId),
+          })
+          return true
         },
 
         undo() {

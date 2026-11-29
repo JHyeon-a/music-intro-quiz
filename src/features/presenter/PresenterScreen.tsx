@@ -14,6 +14,7 @@ import { boardCellKey, focusBoard } from '../game/board/boardFocus'
 import { AnswerCard } from '../game/question/AnswerCard'
 import { QuestionControls } from '../game/question/QuestionControls'
 import { MenuButton, NewGameButton, UndoButton } from '../game/screen/GameActions'
+import { LogButton } from '../game/screen/GameLog'
 import { TargetBadge } from '../game/screen/GameTitle'
 import { ConnectionPill } from './ConnectionPill'
 import { NextTurnPanel } from './NextTurnPanel'
@@ -123,6 +124,7 @@ export function PresenterScreen() {
             <PixelButton onClick={toSingle}>한 화면 모드로</PixelButton>
             <span aria-hidden className="mx-1 hidden h-8 w-0.5 bg-night-500 sm:block" />
             <UndoButton />
+            <LogButton hideUnrevealed={false} />
             <NewGameButton mode="presenter" />
             <MenuButton />
           </nav>
