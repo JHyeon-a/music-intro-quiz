@@ -114,12 +114,22 @@ export interface GameCore {
   /** 그때 차례였던 팀 (그 뒤에 팀 순서가 바뀌어도 같은 팀으로 돌아가게) */
   turnTeamId: Id | null
   current: QuestionState | null
-  log: LogEntry[]
+  /**
+   * 그때 기록 길이. 기록 전체를 복사해 두면 저장 데이터가 금방 커지므로,
+   * 되돌릴 때 이 길이 뒤로 붙은 줄만 떼어 낸다 (되돌리기는 늘 최근 것부터라 앞부분은 그대로다).
+   */
+  logLength: number
+  /** 그 일이 고친 기록 한 줄의 원래 모습 (맞힌 팀 바꾸기·무효 처리만) */
+  logEntryBefore: LogEntry | null
   winnerTeamId: Id | null
   winnerDismissed: boolean
 }
 
-export type UndoKind = 'open' | 'reroll' | 'cancel' | 'award' | 'adjust' | 'turn' | 'reassign' | 'void'
+/**
+ * award: 맞힌 팀(또는 아무도 못 맞힘)을 골라 결과를 띄움 (정답이 공개된다)
+ * pass: 들려준 문제를 그냥 닫으면서 "아무도 못 맞힘" 처리 (정답은 공개되지 않는다)
+ */
+export type UndoKind = 'open' | 'reroll' | 'cancel' | 'award' | 'pass' | 'adjust' | 'turn' | 'reassign' | 'void'
 
 /** 되돌리기 한 칸: 무엇을 했는지 + 하기 직전의 게임 상태 */
 export interface UndoEntry {

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
 export interface DialogProps {
@@ -25,6 +26,7 @@ const openStack: object[] = []
  * 접근성 있는 모달: aria-modal, 제목 연결, Esc로 닫기, 열릴 때 첫 입력칸으로 포커스,
  * Tab이 창 밖으로 안 나가게, 닫히면 원래 포커스로 복귀.
  * onClose는 인라인 함수여도 된다 (부모가 다시 그려져도 포커스가 움직이지 않는다).
+ * document.body에 띄우므로, 어느 화면의 어느 층(z-index) 안에서 열어도 맨 위에 보인다.
  */
 export function Dialog({
   open,
@@ -121,7 +123,7 @@ export function Dialog({
     }
   }, [open])
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -161,7 +163,8 @@ export function Dialog({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 

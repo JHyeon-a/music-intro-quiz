@@ -130,23 +130,35 @@ function signed(n: number): string {
   return n >= 0 ? `+${n}` : `−${Math.abs(n)}`
 }
 
-/** 되돌리기로 돌아갈 지금 상태 (상태는 늘 새 객체로 바꾸므로 참조만 담아도 안전하다) */
-function coreOf(s: GameState): GameCore {
+/**
+ * 되돌리기로 돌아갈 지금 상태 (상태는 늘 새 객체로 바꾸므로 참조만 담아도 안전하다).
+ * changedLogId: 이 일이 고치는 기록 줄 (그 줄의 지금 모습을 남겨 둔다)
+ */
+function coreOf(s: GameState, changedLogId?: number): GameCore {
   return {
     scores: s.scores,
     usedSongIds: s.usedSongIds,
     turnIndex: s.turnIndex,
     turnTeamId: turnTeam(libraryNow().teams, s.turnIndex)?.id ?? null,
     current: s.current,
-    log: s.log,
+    logLength: s.log.length,
+    logEntryBefore: changedLogId != null ? (s.log.find((x) => x.id === changedLogId) ?? null) : null,
     winnerTeamId: s.winnerTeamId,
     winnerDismissed: s.winnerDismissed,
   }
 }
 
-function withUndo(s: GameState, kind: UndoKind, label: string, songId: Id | null): UndoEntry[] {
-  const entry: UndoEntry = { kind, label, songId, before: coreOf(s) }
+function withUndo(s: GameState, kind: UndoKind, label: string, songId: Id | null, changedLogId?: number): UndoEntry[] {
+  const entry: UndoEntry = { kind, label, songId, before: coreOf(s, changedLogId) }
   return [...s.undoStack.slice(-(UNDO_LIMIT - 1)), entry]
+}
+
+/** 되돌린 뒤의 기록: 그 뒤에 붙은 줄을 떼고, 고친 줄은 원래 모습으로 */
+function restoredLog(live: LogEntry[], before: GameCore): LogEntry[] {
+  let log = live.length > before.logLength ? live.slice(0, before.logLength) : live
+  const old = before.logEntryBefore
+  if (old) log = log.map((x) => (x.id === old.id ? old : x))
+  return log
 }
 
 function songLog(
@@ -189,7 +201,7 @@ function restoredQuestion(kind: UndoKind, before: QuestionState, live: QuestionS
 }
 
 /** 문제 창을 바꾸는 일 (되돌리면 문제 창도 그때로) */
-const QUESTION_KINDS = new Set<UndoKind>(['open', 'reroll', 'cancel', 'award'])
+const QUESTION_KINDS = new Set<UndoKind>(['open', 'reroll', 'cancel', 'award', 'pass'])
 
 export const useGame = create<GameStore>()(
   persist(
@@ -220,7 +232,8 @@ export const useGame = create<GameStore>()(
             teamId !== 'none' && points !== 0
               ? { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId, delta: points }
               : s.lastScoreEvent,
-          undoStack: withUndo(s, 'award', label, q.songId),
+          // 그냥 닫으면서 처리(pass)한 건 정답을 보여 준 적이 없으니, 되돌려도 정답을 공개하지 않는다
+          undoStack: withUndo(s, close ? 'pass' : 'award', label, q.songId),
         })
       }
 
@@ -433,7 +446,7 @@ export const useGame = create<GameStore>()(
                 : e.teamId !== 'none' && e.points
                   ? { nonce, teamId: e.teamId, delta: -e.points }
                   : s.lastScoreEvent,
-            undoStack: withUndo(s, 'reassign', `맞힌 팀 바꾸기 (${from} → ${to})`, e.songId),
+            undoStack: withUndo(s, 'reassign', `맞힌 팀 바꾸기 (${from} → ${to})`, e.songId, logId),
           })
           return true
         },
@@ -461,7 +474,7 @@ export const useGame = create<GameStore>()(
               lost && e.teamId !== 'none'
                 ? { nonce: (s.lastScoreEvent?.nonce ?? 0) + 1, teamId: e.teamId, delta: -lost }
                 : s.lastScoreEvent,
-            undoStack: withUndo(s, 'void', lost ? `문제 무효 (${name})` : `곡 되살리기 (${name})`, e.songId),
+            undoStack: withUndo(s, 'void', lost ? `문제 무효 (${name})` : `곡 되살리기 (${name})`, e.songId, logId),
           })
           return true
         },
@@ -475,9 +488,14 @@ export const useGame = create<GameStore>()(
 
           // 문제 창: 문제를 바꾼 일이면 그때 문제로 (그 곡이 그사이 지워졌으면 닫힌 채로), 아니면 지금 그대로
           let current = s.current
-          if (QUESTION_KINDS.has(entry.kind) || (entry.kind === 'void' && !s.current)) {
+          // 무효 처리는 그 곡의 결과 창이 떠 있을 때만 그 창을 닫았으므로, 그 경우에만 다시 연다
+          const voidClosedIt = entry.kind === 'void' && !s.current && b.current?.songId === entry.songId
+          if (QUESTION_KINDS.has(entry.kind) || voidClosedIt) {
             const exists = b.current && lib.songs.some((x) => x.id === b.current!.songId)
             current = b.current && exists ? restoredQuestion(entry.kind, b.current, s.current) : null
+          } else if (entry.kind === 'reassign' && current && b.current && b.current.seq === current.seq) {
+            // 맞힌 팀 바꾸기를 되돌리면, 아직 떠 있는 그 문제의 결과도 원래 팀으로
+            current = { ...current, result: b.current.result }
           }
 
           // 차례: 그때 차례였던 팀 (팀 순서가 바뀌었어도 같은 팀)
@@ -498,15 +516,25 @@ export const useGame = create<GameStore>()(
             }
           }
 
+          // 우승 화면을 닫은 상태: 우승 팀이 지금과 같으면 지금 그대로(이미 닫았으면 다시 안 뜬다),
+          // 그때 우승 팀으로 돌아가면 그때 상태, 새로 우승 팀이 생기면 띄운다
+          const winnerDismissed = !winner
+            ? false
+            : winner === s.winnerTeamId
+              ? s.winnerDismissed
+              : winner === b.winnerTeamId
+                ? b.winnerDismissed
+                : false
+
           if (s.current?.songId !== current?.songId) sendPlayback({ type: 'pause' })
           set({
             scores: b.scores,
             usedSongIds: b.usedSongIds,
             turnIndex,
             current,
-            log: b.log,
+            log: restoredLog(s.log, b),
             winnerTeamId: winner,
-            winnerDismissed: winner && winner === b.winnerTeamId ? b.winnerDismissed : false,
+            winnerDismissed,
             lastScoreEvent,
             undoStack: s.undoStack.slice(0, -1),
           })
@@ -520,7 +548,7 @@ export const useGame = create<GameStore>()(
     },
     {
       name: 'introquiz:game:v2',
-      version: 2,
+      version: 3,
       storage: appStorage,
       partialize: (s): GameState => ({
         active: s.active,
@@ -538,9 +566,11 @@ export const useGame = create<GameStore>()(
         questionSeq: s.questionSeq,
       }),
       // 1 → 2: 점수 기록(history)이 진행 기록(log) + 되돌리기(undoStack)로 바뀌었다
+      // 2 → 3: 되돌리기 칸이 기록 전체 대신 기록 길이만 기억한다 (예전 되돌리기 기록은 비운다)
       migrate: (persisted, version) => {
         const p = (persisted && typeof persisted === 'object' ? persisted : {}) as Record<string, unknown>
-        if (version >= 2) return p as unknown as GameState
+        if (version === 2) return { ...p, undoStack: [] } as unknown as GameState
+        if (version >= 3) return p as unknown as GameState
         const history = Array.isArray(p.history) ? (p.history as Record<string, unknown>[]) : []
         const songs = useLibrary.getState().songs
         const log: LogEntry[] = []

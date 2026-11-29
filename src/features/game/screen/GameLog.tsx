@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Category, Id, LogEntry, Song, Team } from '../../../types'
 import { ConfirmDialog, Dialog, PixelButton, inputClass, type ButtonSize } from '../../../components/ui'
 import { PixelSprite, SPRITES } from '../../../components/pixel'
@@ -55,6 +55,11 @@ function GameLogDialog({ open, onClose, hideUnrevealed }: GameLogDialogProps) {
   const genres = useLibrary((s) => s.settings.genres)
   const eras = useLibrary((s) => s.settings.eras)
   const [confirm, setConfirm] = useState<LogEntry | null>(null)
+  // 기록을 고쳐서 우승 팀이 생기면 기록 창을 닫고 우승 화면을 보여 준다 (두 창이 겹치지 않게)
+  const winnerShowing = useGame((s) => !!s.winnerTeamId && !s.winnerDismissed && !s.current)
+  useEffect(() => {
+    if (open && winnerShowing) onClose()
+  }, [open, winnerShowing, onClose])
 
   const teamName = (id: Id | 'none') => (id === 'none' ? '아무도 못 맞힘' : (teams.find((t) => t.id === id)?.name ?? '삭제된 팀'))
 
@@ -88,7 +93,12 @@ function GameLogDialog({ open, onClose, hideUnrevealed }: GameLogDialogProps) {
         title="진행 기록"
         description="지난 문제를 하나씩 고칠 수 있어요. 고친 것도 위쪽 되돌리기로 되돌릴 수 있어요."
         width={760}
-        footer={<PixelButton onClick={onClose}>닫기</PixelButton>}
+        footer={
+          // 처음 포커스는 닫기 버튼에 (맞힌 팀 칸에 포커스가 가면 키 하나로 바로 바뀔 수 있어서)
+          <PixelButton onClick={onClose} data-autofocus="" data-log-close="">
+            닫기
+          </PixelButton>
+        }
       >
         {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
@@ -128,6 +138,8 @@ function GameLogDialog({ open, onClose, hideUnrevealed }: GameLogDialogProps) {
         }
         confirmLabel={confirmLost ? '무효로 하기' : '되살리기'}
         danger={!!confirmLost}
+        // 무효로 하면 그 줄의 버튼이 사라지므로 기록 창의 닫기 버튼으로 포커스를 돌려준다
+        returnFocus={() => document.querySelector<HTMLElement>('[data-log-close]')}
       />
     </>
   )

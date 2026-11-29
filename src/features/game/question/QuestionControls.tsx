@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'motion/react'
-import type { Id, QuestionResult } from '../../../types'
+import type { Id } from '../../../types'
 import { Dialog, PixelButton } from '../../../components/ui'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
@@ -175,9 +175,13 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   /* ---------------- 결과 뒤 자동으로 다음 문제 ---------------- */
 
-  /** "그대로 두기"를 누른 결과 (되돌린 뒤 다시 정하면 새 결과라 다시 자동으로 넘어간다) */
-  const [heldFor, setHeldFor] = useState<QuestionResult | null>(null)
-  const held = result != null && heldFor === result
+  /**
+   * "그대로 두기"를 누른 문제 (문제 번호로 기억한다: 기록 창에서 맞힌 팀을 바꿔 결과가 새로 바뀌어도
+   * 이 문제는 계속 자동으로 넘어가지 않는다)
+   */
+  const seq = useGame((s) => s.current?.seq ?? null)
+  const [heldSeq, setHeldSeq] = useState<number | null>(null)
+  const held = result != null && seq != null && heldSeq === seq
   useEffect(() => {
     if (!result || held) return
     const t = window.setTimeout(() => {
@@ -245,7 +249,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
           view={view}
           big={presenter}
           held={held}
-          onHold={() => setHeldFor(q.result)}
+          onHold={() => setHeldSeq(q.seq)}
           onUndo={undo}
           onNext={next}
         />
