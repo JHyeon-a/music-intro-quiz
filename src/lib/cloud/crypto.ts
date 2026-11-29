@@ -161,7 +161,7 @@ export async function hashCode(normalizedCode: string): Promise<string> {
 export interface CloudKeys {
   /** AES-GCM 256 키. 추출 불가. 서버로 보내지 않는다. */
   encKey: CryptoKey
-  /** 서버 인증용 키 (hex 64자). 서버는 이것만 받고 bcrypt로 다시 해시해서 보관한다. */
+  /** 서버 인증용 키 (hex 64자). 서버는 이것만 받고 SHA-256으로 해시한 값만 보관한다. */
   authKey: string
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { ConfirmDialog, Dialog, PixelButton, TextField } from '../../components/ui'
 import {
   cloudConfigProblem,
@@ -40,8 +40,14 @@ const TABS: { id: Tab; label: string }[] = [
 type FieldName = 'code' | 'password' | 'confirm'
 type Errors = Partial<Record<FieldName, string>>
 
-/** 확인 창에 띄울 일: 불러온 곡 세트로 바꾸기 / 곡이 없는데 저장하기 */
-type Pending = { kind: 'load'; library: Library; updatedAt?: string } | { kind: 'saveEmpty' }
+/** 확인 창에 띄울 일: 불러온 곡 세트(또는 이전 저장본)로 바꾸기 / 곡이 없는데 저장하기 / 이미 저장된 곡 세트 덮어쓰기 */
+type Pending =
+  | { kind: 'load'; library: Library; updatedAt?: string; previous: boolean }
+  | { kind: 'saveEmpty' }
+  | { kind: 'overwrite'; songs?: number; updatedAt?: string }
+
+const KEPT_LOCAL = '곡 목록은 그대로 두었어요'
+const KEPT_SERVER = '저장하지 않았어요. 서버의 곡 세트는 그대로예요.'
 
 /** 환경 변수·보안 컨텍스트는 실행 중에 바뀌지 않는다 */
 const CONFIG_PROBLEM = cloudConfigProblem()
@@ -94,6 +100,7 @@ export function CloudDialog() {
   const closeCloud = useUi((s) => s.closeCloud)
   const go = useUi((s) => s.go)
   const gameActive = useGame((s) => s.active)
+  const localSongs = useLibrary((s) => s.songs.length)
 
   const [tab, setTab] = useState<Tab>('save')
   const [code, setCode] = useState('')
@@ -109,6 +116,8 @@ export function CloudDialog() {
   const runRef = useRef(0)
   /** 확인 창에서 "바꾸기"를 눌렀는지 (닫힘 콜백에서 취소와 구분) */
   const confirmedRef = useRef(false)
+  /** 확인 창을 취소했을 때 보여 줄 문구 (창을 열 때 정한다) */
+  const cancelNoteRef = useRef(KEPT_LOCAL)
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ save: null, load: null })
 
   const baseId = useId()
@@ -143,9 +152,14 @@ export function CloudDialog() {
 
   const handleConfirmClose = useCallback(() => {
     setPending(null)
-    if (!confirmedRef.current) setResult({ text: '곡 목록은 그대로 두었어요', tone: 'info' })
+    if (!confirmedRef.current) setResult({ text: cancelNoteRef.current, tone: 'info' })
     confirmedRef.current = false
   }, [])
+
+  const askConfirm = (next: Pending) => {
+    cancelNoteRef.current = next.kind === 'overwrite' ? KEPT_SERVER : KEPT_LOCAL
+    setPending(next)
+  }
 
   const clearError = (field: FieldName) => {
     setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
@@ -202,36 +216,44 @@ export function CloudDialog() {
     }
   }
 
-  const runSave = async () => {
+  /** overwrite: 이미 저장된 곡 세트가 있어도 덮어쓴다 (확인 창에서 "덮어쓰기"를 누른 뒤) */
+  const runSave = async (overwrite = false) => {
     const typedCode = code
     const { isCurrent, onPhase } = startRun()
-    const res = await saveLibrary(typedCode, password, useLibrary.getState().snapshot(), { onPhase })
-    const message = saveMessage(res.status)
+    const res = await saveLibrary(typedCode, password, useLibrary.getState().snapshot(), { onPhase, overwrite })
+    const message = saveMessage(res.status, res.retryAfterSec)
     const ok = res.status === 'created' || res.status === 'updated'
     if (ok) rememberCode(typedCode)
     if (!isCurrent()) {
       // 창을 닫은 뒤에 끝났으면 결과만 알림으로
-      toast(message.text, ok ? 'success' : 'error')
+      toast(message.text, ok ? 'success' : res.status === 'exists' ? 'info' : 'error')
       return
     }
     setBusy(null)
+    if (res.status === 'exists') {
+      // 같은 코드·비밀번호로 저장된 곡 세트가 있다: 덮어쓰기 전에 묻는다
+      playSfx('select')
+      askConfirm({ kind: 'overwrite', songs: res.existing?.songs, updatedAt: res.existing?.updatedAt })
+      return
+    }
     setResult(message)
     playSfx(ok ? 'coin' : 'error')
   }
 
-  const runLoad = async () => {
+  /** previous: 덮어쓰기 바로 전 저장본을 불러온다 */
+  const runLoad = async (previous = false) => {
     const typedCode = code
     const { isCurrent, onPhase } = startRun()
-    const res = await loadLibrary(typedCode, password, { onPhase })
+    const res = await loadLibrary(typedCode, password, { onPhase, previous })
     if (!isCurrent()) return
     setBusy(null)
     if (res.status === 'ok' && res.library) {
       rememberCode(typedCode)
       playSfx('select')
-      setPending({ kind: 'load', library: res.library, updatedAt: res.updatedAt })
+      askConfirm({ kind: 'load', library: res.library, updatedAt: res.updatedAt, previous })
       return
     }
-    setResult(loadMessage(res.status))
+    setResult(loadMessage(res.status, res.retryAfterSec))
     playSfx('error')
   }
 
@@ -248,24 +270,26 @@ export function CloudDialog() {
     return next
   }
 
-  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (busy) return
-    const form = e.currentTarget
+  /** 입력을 검사한다. 틀린 칸이 있으면 첫 칸으로 포커스를 옮기고 false */
+  const checkForm = (form: HTMLFormElement): boolean => {
     const next = validate()
     setErrors(next)
     const firstBad = (['code', 'password', 'confirm'] as const).find((f) => next[f])
-    if (firstBad) {
-      const field = form.elements.namedItem(firstBad)
-      if (field instanceof HTMLInputElement) field.focus()
-      playSfx('error')
-      return
-    }
+    if (!firstBad) return true
+    const field = form.elements.namedItem(firstBad)
+    if (field instanceof HTMLInputElement) field.focus()
+    playSfx('error')
+    return false
+  }
+
+  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (busy || !checkForm(e.currentTarget)) return
     if (tab === 'save') {
       // 새 기기에서 "불러오기" 대신 "저장"을 눌러 빈 목록으로 덮어쓰는 실수를 막는다
       if (useLibrary.getState().songs.length === 0) {
         playSfx('select')
-        setPending({ kind: 'saveEmpty' })
+        askConfirm({ kind: 'saveEmpty' })
         return
       }
       playSfx('select')
@@ -276,11 +300,19 @@ export function CloudDialog() {
     }
   }
 
+  /** 불러오기 탭: 덮어쓰기 바로 전 저장본 불러오기 */
+  const onLoadPrevious = (e: MouseEvent<HTMLButtonElement>) => {
+    const form = e.currentTarget.form
+    if (busy || !form || !checkForm(form)) return
+    playSfx('select')
+    void runLoad(true)
+  }
+
   const onConfirm = () => {
     if (!pending) return
     confirmedRef.current = true
-    if (pending.kind === 'saveEmpty') {
-      void runSave()
+    if (pending.kind === 'saveEmpty' || pending.kind === 'overwrite') {
+      void runSave(pending.kind === 'overwrite')
       return
     }
     const lib = pending.library
@@ -299,11 +331,13 @@ export function CloudDialog() {
 
   /* ---------------- 그리기 ---------------- */
 
-  const savedAt = pending?.kind === 'load' ? formatSavedAt(pending.updatedAt) : null
+  const savedAt = pending?.kind === 'load' || pending?.kind === 'overwrite' ? formatSavedAt(pending.updatedAt) : null
   const confirmCopy =
     pending?.kind === 'load'
       ? {
-          title: `지금 곡 목록을 불러온 곡 세트(곡 ${pending.library.songs.length}개)로 바꿀까요?`,
+          title: pending.previous
+            ? `지금 곡 목록을 이전 저장본(곡 ${pending.library.songs.length}개)으로 바꿀까요?`
+            : `지금 곡 목록을 불러온 곡 세트(곡 ${pending.library.songs.length}개)로 바꿀까요?`,
           description: [
             savedAt ? `${savedAt}에 저장된 곡 세트예요.` : null,
             '지금 곡 목록과 팀·설정이 불러온 것으로 바뀌어요.',
@@ -314,13 +348,27 @@ export function CloudDialog() {
           confirmLabel: '바꾸기',
           danger: false,
         }
-      : {
-          title: '곡 없이 저장할까요?',
-          description:
-            '지금 곡 목록에 곡이 하나도 없어요. 이 코드에 저장된 곡 세트가 있다면 빈 목록으로 덮어써져요. 다른 기기에서 만든 곡을 가져오려면 "불러오기"를 써 주세요.',
-          confirmLabel: '그래도 저장',
-          danger: true,
-        }
+      : pending?.kind === 'overwrite'
+        ? {
+            title:
+              pending.songs != null
+                ? `이미 저장된 곡 세트(곡 ${pending.songs}개)를 덮어쓸까요?`
+                : '이미 저장된 곡 세트를 덮어쓸까요?',
+            description: [
+              savedAt ? `이 코드에 ${savedAt}에 저장된 곡 세트가 있어요.` : '이 코드에 저장된 곡 세트가 있어요.',
+              `지금 곡 목록(곡 ${localSongs}개)으로 바꿔 저장해요.`,
+              '덮어쓰기 바로 전 세트는 "불러오기" 탭의 "이전 저장본 불러오기"로 되찾을 수 있어요.',
+            ].join(' '),
+            confirmLabel: '덮어쓰기',
+            danger: true,
+          }
+        : {
+            title: '곡 없이 저장할까요?',
+            description:
+              '지금 곡 목록에 곡이 하나도 없어요. 이 코드에 저장된 곡 세트가 있다면 빈 목록으로 덮어써져요. 다른 기기에서 만든 곡을 가져오려면 "불러오기"를 써 주세요.',
+            confirmLabel: '그래도 저장',
+            danger: true,
+          }
 
   const isSave = tab === 'save'
   const submitLabel = busy ? phaseLabel(tab, busy) : isSave ? '저장하기' : '불러오기'
@@ -445,6 +493,18 @@ export function CloudDialog() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-3">
+                  {!isSave && (
+                    <PixelButton
+                      size="sm"
+                      variant="ghost"
+                      pixel
+                      onClick={onLoadPrevious}
+                      aria-disabled={busy != null || undefined}
+                      className="mr-auto min-h-11 aria-disabled:cursor-wait max-sm:order-last max-sm:w-full"
+                    >
+                      이전 저장본 불러오기
+                    </PixelButton>
+                  )}
                   <PixelButton variant="night" onClick={handleClose}>
                     닫기
                   </PixelButton>

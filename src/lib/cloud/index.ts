@@ -10,6 +10,9 @@ export {
   type LoadResult,
   type CloudPhase,
   type CloudOptions,
+  type SaveOptions,
+  type LoadOptions,
+  type ExistingSet,
 } from './api'
 export { cloudConfigProblem, type CloudConfigProblem } from './client'
 export {
