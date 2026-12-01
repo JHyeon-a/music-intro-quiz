@@ -83,11 +83,16 @@ export function NextTurnPanel() {
         <ul className="mt-4 flex flex-col gap-3 text-sm leading-relaxed text-mist-300">
           <Tip>칸을 누르면 게임 화면(TV)에 문제가 떠요. 정답은 이 화면에만 보여요.</Tip>
           <Tip>
+            곡이 여러 개인 칸은 TV에서 공을 뽑아 정해요. 기다리기 싫으면 건너뛰기나 Space를 눌러요. 다시 뽑으려면
+            ‘랜덤 뽑기’를 눌러요 (아직 안 들려준 곡이면 지금 곡도 다시 나올 수 있어요).
+          </Tip>
+          <Tip>
             재생 버튼은 <span className="font-pixel pixel-crisp text-gold-300">{clipSummary(clipSeconds)}</span>이에요.
             몇 초를 듣고 맞혀도 정답은{' '}
             <span className="font-pixel pixel-crisp text-gold-300">{formatScore(points)}점</span>이에요.
           </Tip>
           <Tip>맞힌 팀을 고르면 점수와 차례가 바로 넘어가요. 누가 맞혔든 차례는 다음 팀으로 가요. 위쪽 차례 표시를 누르면 차례를 직접 바꿀 수 있어요.</Tip>
+          <Tip>곡 관리에서 하이라이트를 넣어 둔 곡은 누가 맞히면 그 부분이 나와요. 결과는 ‘다음 문제’를 누를 때까지 그대로 있어요.</Tip>
           <Tip>실수는 위쪽 되돌리기로 한 단계씩 취소해요. 지난 문제는 기록에서 맞힌 팀을 바꾸거나 무효로 할 수 있어요.</Tip>
         </ul>
       </section>
