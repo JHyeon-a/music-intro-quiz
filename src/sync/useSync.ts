@@ -68,6 +68,8 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
     window.addEventListener('pagehide', onUnload)
 
     return () => {
+      // 진행자 화면을 떠나면(메뉴 버튼, 브라우저 뒤로 가기 등) TV에서 나오던 노래도 멈춘다
+      post({ type: 'playback', cmd: { type: 'pause' } })
       setRemotePlayback(false)
       unsubGame()
       unsubLib()
