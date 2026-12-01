@@ -13,24 +13,29 @@ export interface PreviewPlayerProps {
   start: number
   /** 재생 버튼 길이(초), 짧은 것부터 */
   clipSeconds: number[]
+  /** 하이라이트 지점과 길이 (넣었을 때만, 미리듣기 중 표시용) */
+  highlight?: { at: number; seconds: number } | null
 }
 
 const BTN = 'min-h-11 grow basis-28'
 
 /** 16:9 미리보기 + 재생 버튼 줄 */
-export function PreviewPlayer({ preview, videoId, start, clipSeconds }: PreviewPlayerProps) {
+export function PreviewPlayer({ preview, videoId, start, clipSeconds, highlight }: PreviewPlayerProps) {
   const { status, loadFailed } = preview
   const clipsRef = useRef<HTMLDivElement>(null)
   const playing = status.state === 'playing' || status.state === 'buffering'
   const clipEnd = status.clipEnd
   const clipIndex = clipEnd != null ? clipSeconds.findIndex((sec) => Math.abs(clipEnd - start - sec) < 0.05) : -1
+  const highlightOn = !!highlight && clipEnd != null && Math.abs(clipEnd - highlight.at - highlight.seconds) < 0.05
   const errorText = youTubeErrorMessage(loadFailed ? YT_LOAD_ERROR : status.error)
   const stateLabel = !status.ready
     ? '영상을 불러오는 중이에요'
     : playing
       ? clipIndex >= 0
         ? `${clipSeconds[clipIndex]}초 미리듣기 중`
-        : '재생 중'
+        : highlightOn
+          ? '하이라이트 미리듣기 중'
+          : '재생 중'
       : status.state === 'ended'
         ? '끝까지 재생했어요'
         : '멈춤'

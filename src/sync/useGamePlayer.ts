@@ -45,6 +45,9 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
         case 'clip':
           ctl.playClip(song.videoId, song.start, cmd.seconds)
           break
+        case 'highlight':
+          ctl.playClip(song.videoId, cmd.at, cmd.seconds)
+          break
         case 'play':
           ctl.resume(song.videoId, song.start)
           break

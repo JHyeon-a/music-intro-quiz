@@ -206,6 +206,13 @@ function SongRow({ song, no, editing, onEdit, onDelete }: SongRowProps) {
           <span aria-hidden> · </span>
           <span className="sr-only-text">, 시작 지점 </span>
           <span className="font-pixel pixel-crisp tabular-nums">{formatTime(song.start)}</span>부터
+          {song.highlight != null && (
+            <>
+              <span aria-hidden> · </span>
+              <span className="sr-only-text">, </span>
+              하이라이트 <span className="font-pixel pixel-crisp tabular-nums text-gold-300">{formatTime(song.highlight)}</span>
+            </>
+          )}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

@@ -8,6 +8,20 @@ export const DEFAULT_CLIP_SECONDS: readonly number[] = [3, 5, 10]
 export const DEFAULT_POINTS = 100
 export const DEFAULT_TARGET_SCORE = 1000
 
+/** 맞혔을 때 하이라이트를 틀어 주는 길이 (초) */
+export const DEFAULT_HIGHLIGHT_SECONDS = 6
+export const MIN_HIGHLIGHT_SECONDS = 2
+export const MAX_HIGHLIGHT_SECONDS = 30
+
+/** 하이라이트 길이를 허용 범위의 정수(초)로 (숫자가 아니면 null) */
+export function clampHighlightSeconds(v: number | null | undefined): number | null {
+  if (v == null || !Number.isFinite(v)) return null
+  return Math.min(MAX_HIGHLIGHT_SECONDS, Math.max(MIN_HIGHLIGHT_SECONDS, Math.round(v)))
+}
+
+/** 곡 안의 시간(초)은 0 ~ 10시간 (말이 안 되는 큰 값 방지) */
+export const clampSongTime = (v: number) => Math.min(36000, Math.max(0, v))
+
 /** 재생 버튼은 최대 6개, 한 버튼은 최대 10분 */
 export const MAX_CLIPS = 6
 export const MAX_CLIP_SECONDS = 600
@@ -38,6 +52,7 @@ export function defaultLibrary(): Library {
       eras: ['2000년대', '2010년대', '2020년대'].map(cat),
       clipSeconds: [...DEFAULT_CLIP_SECONDS],
       pointsPerAnswer: DEFAULT_POINTS,
+      highlightSeconds: DEFAULT_HIGHLIGHT_SECONDS,
       targetScore: DEFAULT_TARGET_SCORE,
     },
     teams: [
@@ -136,14 +151,16 @@ function songs(v: unknown, genreIds: Set<string>, eraIds: Set<string>, max: numb
     const videoId = str(item.videoId, 20) ?? parseYouTubeUrl(url).videoId
     if (!videoId || !/^[\w-]{11}$/.test(videoId)) return
     seen.add(songId)
+    const highlight = num(item.highlight)
     out.push({
       id: songId,
       genreId,
       eraId,
       url: url || `https://youtu.be/${videoId}`,
       videoId,
-      // 10시간까지 (말이 안 되는 큰 값 방지)
-      start: Math.min(36000, Math.max(0, num(item.start) ?? 0)),
+      start: clampSongTime(num(item.start) ?? 0),
+      // 하이라이트는 넣은 곡만 (없으면 맞혀도 안 튼다)
+      ...(highlight != null ? { highlight: clampSongTime(highlight) } : {}),
       title,
       artist: str(item.artist, 120) ?? '',
       createdAt: num(item.createdAt) ?? i,
@@ -176,6 +193,7 @@ export function parseLibrary(input: unknown, { maxSongs = MAX_SONGS }: ParseLibr
       eras,
       clipSeconds: clipSeconds(s.clipSeconds) ?? clipSeconds(s.clips) ?? fallback.settings.clipSeconds,
       pointsPerAnswer: clampPoints(num(s.pointsPerAnswer)) ?? DEFAULT_POINTS,
+      highlightSeconds: clampHighlightSeconds(num(s.highlightSeconds)) ?? DEFAULT_HIGHLIGHT_SECONDS,
       targetScore: Math.max(100, Math.round(num(s.targetScore) ?? DEFAULT_TARGET_SCORE)),
     },
     teams: teams(root.teams) ?? fallback.teams,

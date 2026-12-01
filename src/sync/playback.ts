@@ -8,6 +8,8 @@ import { post } from './channel'
  */
 export type PlaybackCommand =
   | { type: 'clip'; seconds: number }
+  /** 맞혔을 때: 곡의 하이라이트 지점(at)부터 seconds초 */
+  | { type: 'highlight'; at: number; seconds: number }
   /** 멈춘 자리에서 이어서 끝까지 재생 (끝났으면 시작 지점부터) */
   | { type: 'play' }
   | { type: 'seek'; to: number }

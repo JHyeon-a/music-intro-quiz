@@ -23,6 +23,8 @@ export interface Song {
   videoId: string
   /** 인트로 시작 지점 (초) */
   start: number
+  /** 하이라이트 시작 지점 (초). 있으면 누가 맞혔을 때 여기서부터 settings.highlightSeconds초 틀어 준다. */
+  highlight?: number
   title: string
   artist: string
   /** 칸 안에서 정답표 번호를 매길 때 쓰는 등록 순서 */
@@ -36,6 +38,8 @@ export interface Settings {
   clipSeconds: number[]
   /** 정답 하나에 주는 점수 (몇 초를 듣고 맞혔는지와 상관없이 같다) */
   pointsPerAnswer: number
+  /** 누가 맞혔을 때 하이라이트를 틀어 주는 길이(초). 하이라이트를 넣어 둔 곡만 튼다. */
+  highlightSeconds: number
   /** 이 점수에 먼저 도달한 팀이 우승 */
   targetScore: number
 }

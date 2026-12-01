@@ -23,7 +23,7 @@ import {
   stopDrawSound,
 } from './draw'
 import { PlayerBar } from './PlayerBar'
-import { CheckIcon, CloseIcon, DiceIcon, SkipIcon, ToStartIcon } from './pixelIcons'
+import { CheckIcon, CloseIcon, DiceIcon, NoteIcon, SkipIcon, ToStartIcon } from './pixelIcons'
 import { useQuestionShortcuts } from './useQuestionShortcuts'
 import { useQuestionView, type QuestionView } from './useQuestionView'
 
@@ -143,6 +143,16 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     useGame.getState().dismissQuestion()
   }
 
+  /** 하이라이트 (다시) 듣기 */
+  const replayHighlight = () => {
+    if (!canPlay) {
+      explainBlocked()
+      return
+    }
+    playSfx('tick')
+    useGame.getState().playHighlight()
+  }
+
   /** 결과 창의 되돌리기: 이 문제의 정답 처리만 되돌린다 (그 뒤에 다른 일을 했으면 그것부터 위쪽 되돌리기로) */
   const undo = () => {
     const g = useGame.getState()
@@ -244,6 +254,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     : remaining > 0
       ? `지금 곡 포함 ${remaining + 1}곡`
       : '다른 곡 없음'
+  const hasHighlight = view.song?.highlight != null
 
   return (
     <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
@@ -281,6 +292,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
           big={presenter}
           onUndo={undo}
           onNext={next}
+          onHighlight={hasHighlight ? replayHighlight : null}
         />
       ) : (
         <AwardButtons view={view} big={presenter} teams={teams} onAward={award} />
@@ -541,10 +553,13 @@ interface ResultPanelProps {
   big: boolean
   onUndo(): void
   onNext(): void
+  /** 하이라이트를 넣어 둔 곡이면 (다시) 듣기 */
+  onHighlight: (() => void) | null
 }
 
 /** 결과: 저절로 넘어가지 않고 진행자가 '다음 문제'를 누를 때까지 그대로 둔다 */
-function ResultPanel({ view, big, onUndo, onNext }: ResultPanelProps) {
+function ResultPanel({ view, big, onUndo, onNext, onHighlight }: ResultPanelProps) {
+  const highlightSeconds = useLibrary((s) => s.settings.highlightSeconds)
   const result = view.q.result
   if (!result) return null
   const none = result.teamId === 'none'
@@ -569,6 +584,10 @@ function ResultPanel({ view, big, onUndo, onNext }: ResultPanelProps) {
         </p>
       </div>
 
+      {onHighlight && !none && (
+        <p className="text-xs text-mist-300">하이라이트를 {highlightSeconds}초 들려줘요.</p>
+      )}
+
       <PixelButton variant="gold" size={big ? 'xl' : 'lg'} onClick={onNext} data-next-question="" className="w-full">
         다음 문제
       </PixelButton>
@@ -577,6 +596,12 @@ function ResultPanel({ view, big, onUndo, onNext }: ResultPanelProps) {
         <PixelButton size="sm" onClick={onUndo}>
           되돌리기
         </PixelButton>
+        {onHighlight && (
+          <PixelButton size="sm" onClick={onHighlight}>
+            <NoteIcon />
+            {none ? '하이라이트 듣기' : '하이라이트 다시 듣기'}
+          </PixelButton>
+        )}
       </div>
     </div>
   )

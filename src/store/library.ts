@@ -5,6 +5,7 @@ import { uid } from '../lib/id'
 import {
   MAX_CATEGORIES,
   MAX_TEAMS,
+  clampHighlightSeconds,
   clampPoints,
   defaultLibrary,
   normalizeClipSeconds,
@@ -36,6 +37,8 @@ interface LibraryActions {
   setClipSeconds(seconds: number[]): void
   /** 정답 하나의 점수 */
   setPointsPerAnswer(points: number): void
+  /** 맞혔을 때 하이라이트를 틀어 주는 길이(초) */
+  setHighlightSeconds(seconds: number): void
   setTargetScore(score: number): void
 
   /** 파일·클라우드에서 불러온 곡 세트로 통째로 바꾼다 */
@@ -150,6 +153,10 @@ export const useLibrary = create<LibraryStore>()(
       setPointsPerAnswer(points) {
         const next = clampPoints(points)
         if (next != null) set((s) => ({ settings: { ...s.settings, pointsPerAnswer: next } }))
+      },
+      setHighlightSeconds(seconds) {
+        const next = clampHighlightSeconds(seconds)
+        if (next != null) set((s) => ({ settings: { ...s.settings, highlightSeconds: next } }))
       },
       setTargetScore(score) {
         if (!Number.isFinite(score)) return

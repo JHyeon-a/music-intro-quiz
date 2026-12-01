@@ -12,6 +12,7 @@ const CLOSE = glyph(['XX...XX', 'XXX.XXX', '.XXXXX.', '..XXX..', '.XXXXX.', 'XXX
 const CHECK = glyph(['......X', '.....XX', 'X...XX.', 'XX.XX..', '.XXX...', '..X....'])
 const SKIP = glyph(['X...X...', 'XX..XX..', 'XXX.XXX.', 'XXXXXXXX', 'XXX.XXX.', 'XX..XX..', 'X...X...'])
 const DICE = glyph(['.XXXXX.', 'XX.XX.X', 'XXXXXXX', 'X.XXX.X', 'XXXXXXX', 'X.XX.XX', '.XXXXX.'])
+const NOTE = glyph(['...XXX', '...X.X', '...X..', '...X..', '.XXX..', 'XXXX..', '.XX...'])
 
 export interface PixelIconProps {
   /** 한 픽셀 크기 (기본 2 → 14px) */
@@ -47,4 +48,9 @@ export function SkipIcon({ scale = 2, className }: PixelIconProps) {
 /** 주사위 (랜덤 뽑기) */
 export function DiceIcon({ scale = 2, className }: PixelIconProps) {
   return <PixelSprite sprite={DICE} scale={scale} className={className} />
+}
+
+/** 음표 (하이라이트 듣기) */
+export function NoteIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={NOTE} scale={scale} className={className} />
 }

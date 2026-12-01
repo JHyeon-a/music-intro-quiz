@@ -82,9 +82,14 @@ interface GameActions {
   /** 시작 지점으로 돌아가 멈춤 */
   toStart(): void
   stopPlayback(): void
+  /** 지금 곡의 하이라이트를 튼다. 하이라이트를 넣지 않은 곡이면 false. */
+  playHighlight(): boolean
 
   reveal(): void
-  /** 맞힌 팀 결정 ('none' = 아무도 못 맞힘). 점수·차례·우승을 바로 반영한다. */
+  /**
+   * 맞힌 팀 결정 ('none' = 아무도 못 맞힘). 점수·차례·우승을 바로 반영한다.
+   * 누가 맞혔고 그 곡에 하이라이트가 있으면 하이라이트를 튼다.
+   */
   award(teamId: Id | 'none'): void
   adjustScore(teamId: Id, delta: number): void
   /** 칸을 고를 차례를 이 팀으로 (게임 중 언제든). 바꿨으면 true */
@@ -143,6 +148,11 @@ function freshQuestion(song: Song, genreId: Id, eraId: Id, seq: number, draw: Dr
 /** 문제를 진행하기 시작하면(재생·정답 공개 등) 공 뽑기 연출은 바로 끝낸다 */
 function settled(q: QuestionState): QuestionState {
   return q.draw ? { ...q, draw: null } : q
+}
+
+/** 그 곡의 하이라이트 지점 (넣지 않았으면 null) */
+function highlightOf(songId: Id): number | null {
+  return libraryNow().songs.find((x) => x.id === songId)?.highlight ?? null
 }
 
 /**
@@ -408,13 +418,25 @@ export const useGame = create<GameStore>()(
           sendPlayback({ type: 'pause' })
         },
 
+        playHighlight() {
+          const q = get().current
+          if (!q) return false
+          const at = highlightOf(q.songId)
+          if (at == null) return false
+          sendPlayback({ type: 'highlight', at, seconds: libraryNow().settings.highlightSeconds })
+          return true
+        },
+
         reveal() {
           const q = get().current
           if (q && !q.revealed) set({ current: { ...q, revealed: true, draw: null } })
         },
 
         award(teamId) {
+          const before = get().current
           resolve(teamId, false)
+          // 누가 맞혔으면 그 곡의 하이라이트를 틀어 준다 (넣어 둔 곡만)
+          if (teamId !== 'none' && before && !before.result && get().current?.result) get().playHighlight()
         },
 
         adjustScore(teamId, delta) {
@@ -574,7 +596,14 @@ export const useGame = create<GameStore>()(
                 ? b.winnerDismissed
                 : false
 
-          if (s.current?.songId !== current?.songId) sendPlayback({ type: 'pause' })
+          // 다른 곡으로 바뀌거나, 맞힌 결과가 떠 있어서 하이라이트가 나오고 있을 수 있으면 멈춘다
+          const live = s.current
+          const highlightOn =
+            entry.kind === 'award' &&
+            !!live?.result &&
+            live.result.teamId !== 'none' &&
+            highlightOf(live.songId) != null
+          if (live?.songId !== current?.songId || highlightOn) sendPlayback({ type: 'pause' })
           set({
             scores: b.scores,
             usedSongIds: b.usedSongIds,

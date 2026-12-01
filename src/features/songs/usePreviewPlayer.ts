@@ -15,6 +15,8 @@ export interface PreviewPlayerApi {
   retry(): void
   /** 시작 지점부터 seconds초 */
   playClip(seconds: number): void
+  /** at초부터 seconds초 (하이라이트 미리듣기) */
+  playFrom(at: number, seconds: number): void
   /** 처음부터 끝까지 */
   playFull(): void
   stop(): void
@@ -107,6 +109,9 @@ export function usePreviewPlayer(videoId: string | null, start: number): Preview
     },
     playClip(seconds) {
       if (videoId) ctlRef.current?.playClip(videoId, start, seconds)
+    },
+    playFrom(at, seconds) {
+      if (videoId) ctlRef.current?.playClip(videoId, at, seconds)
     },
     playFull() {
       if (videoId) ctlRef.current?.playClip(videoId, 0, 0)

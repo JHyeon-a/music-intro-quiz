@@ -2,7 +2,14 @@ import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent
 import { PixelButton, PixelPanel, inputClass } from '../../components/ui'
 import { PixelSprite } from '../../components/pixel'
 import { playSfx } from '../../lib/sfx'
-import { MAX_CLIPS, MAX_CLIP_SECONDS, MAX_POINTS, MIN_POINTS } from '../../lib/libraryIO'
+import {
+  MAX_CLIPS,
+  MAX_CLIP_SECONDS,
+  MAX_HIGHLIGHT_SECONDS,
+  MAX_POINTS,
+  MIN_HIGHLIGHT_SECONDS,
+  MIN_POINTS,
+} from '../../lib/libraryIO'
 import { useLibrary } from '../../store/library'
 import { focusAfterRemoval, formatNumber, toNumber } from './helpers'
 import { ICON_MINUS, ICON_PLUS, ICON_X } from './icons'
@@ -50,10 +57,11 @@ function checkRows(rows: DraftRow[]): { seconds: number[] | null; errors: Map<nu
   return { seconds: errors.size ? null : out.sort((a, b) => a - b), errors }
 }
 
-/** 정답 점수 + 재생 버튼 길이 + 목표 점수 */
+/** 정답 점수 + 재생 버튼 길이 + 하이라이트 길이 + 목표 점수 */
 export function ScoringPanel() {
   const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
   const points = useLibrary((s) => s.settings.pointsPerAnswer)
+  const highlightSeconds = useLibrary((s) => s.settings.highlightSeconds)
   const target = useLibrary((s) => s.settings.targetScore)
 
   /* ---------- 재생 버튼: 입력 중에는 로컬 초안, 칸을 떠날 때 저장 ---------- */
@@ -145,19 +153,29 @@ export function ScoringPanel() {
     }
   }
 
-  /* ---------- 숫자 하나짜리 입력 (정답 점수, 목표 점수) ---------- */
+  /* ---------- 숫자 하나짜리 입력 (정답 점수, 하이라이트 길이, 목표 점수) ---------- */
   const pointsField = useNumberField({
     value: points,
     min: MIN_POINTS,
     max: MAX_POINTS,
     step: POINTS_STEP,
+    unit: '점',
     save: (n) => useLibrary.getState().setPointsPerAnswer(n),
+  })
+  const highlightField = useNumberField({
+    value: highlightSeconds,
+    min: MIN_HIGHLIGHT_SECONDS,
+    max: MAX_HIGHLIGHT_SECONDS,
+    step: 1,
+    unit: '초',
+    save: (n) => useLibrary.getState().setHighlightSeconds(n),
   })
   const targetField = useNumberField({
     value: target,
     min: MIN_TARGET,
     max: MAX_TARGET,
     step: TARGET_STEP,
+    unit: '점',
     save: (n) => useLibrary.getState().setTargetScore(n),
   })
 
@@ -242,6 +260,19 @@ export function ScoringPanel() {
         </div>
       </div>
 
+      {/* 정답 하이라이트 길이 */}
+      <div className="mt-7">
+        <NumberStepper
+          label="정답 하이라이트 길이"
+          field={highlightField}
+          unit="초"
+          min={MIN_HIGHLIGHT_SECONDS}
+          max={MAX_HIGHLIGHT_SECONDS}
+          step={1}
+          hint="누가 맞히면 곡의 하이라이트를 이만큼 틀어 줘요. 곡 관리에서 하이라이트 지점을 넣은 곡만 나와요."
+        />
+      </div>
+
       {/* 목표 점수 */}
       <div className="mt-7">
         <NumberStepper
@@ -271,6 +302,11 @@ export function ScoringPanel() {
             </span>
           </li>
           <li className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-mist-300">맞히면 하이라이트</span>
+            <span className="font-pixel pixel-crisp text-cream">{formatNumber(highlightSeconds)}초</span>
+            <span className="text-sm text-mist-300">(넣어 둔 곡만)</span>
+          </li>
+          <li className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-mist-300">우승</span>
             <span className="font-pixel pixel-crisp text-gold-400">{formatNumber(target)}점</span>
             {answersToWin > 0 && <span className="text-sm text-mist-300">(정답 {formatNumber(answersToWin)}번)</span>}
@@ -290,6 +326,8 @@ interface NumberFieldOptions {
   min: number
   max: number
   step: number
+  /** 오류 문구에 붙는 단위 ("점", "초") */
+  unit: string
   save: (n: number) => void
 }
 
@@ -304,7 +342,7 @@ interface NumberField {
 }
 
 /** 입력 중에는 글자 그대로 두고, 칸을 떠날 때 범위를 확인해서 저장한다 */
-function useNumberField({ value, min, max, step, save }: NumberFieldOptions): NumberField {
+function useNumberField({ value, min, max, step, unit, save }: NumberFieldOptions): NumberField {
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   return {
@@ -321,12 +359,12 @@ function useNumberField({ value, min, max, step, save }: NumberFieldOptions): Nu
       setDraft(null)
       const n = toNumber(text)
       if (n == null || n < min) {
-        setError(`${formatNumber(min)}점 이상으로 넣어 주세요`)
+        setError(`${formatNumber(min)}${unit} 이상으로 넣어 주세요`)
         playSfx('error')
         return
       }
       if (n > max) {
-        setError(`${formatNumber(max)}점까지 넣을 수 있어요`)
+        setError(`${formatNumber(max)}${unit}까지 넣을 수 있어요`)
         playSfx('error')
         return
       }
@@ -334,7 +372,7 @@ function useNumberField({ value, min, max, step, save }: NumberFieldOptions): Nu
       if (Math.round(n) !== value) save(n)
     },
     step: (dir) => {
-      // 50 단위로 맞춘다 (예: 120에서 +는 150, −는 100)
+      // step 단위로 맞춘다 (예: 50씩이면 120에서 +는 150, −는 100)
       const base = dir > 0 ? Math.floor(value / step) * step + step : Math.ceil(value / step) * step - step
       const next = Math.min(max, Math.max(min, base))
       setError(null)

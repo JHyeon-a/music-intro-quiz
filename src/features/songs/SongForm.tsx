@@ -23,6 +23,7 @@ export interface SongFormHandle {
 interface AddDraft {
   url: string
   startText: string
+  highlightText: string
   title: string
   artist: string
 }
@@ -44,20 +45,24 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
   const genres = useLibrary((s) => s.settings.genres)
   const eras = useLibrary((s) => s.settings.eras)
   const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
+  const highlightSeconds = useLibrary((s) => s.settings.highlightSeconds)
   const reduce = useReducedMotion()
 
   const wrapRef = useRef<HTMLDivElement>(null)
   const linkRef = useRef<HTMLInputElement>(null)
   const startRef = useRef<HTMLInputElement>(null)
+  const highlightRef = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
 
   const [url, setUrl] = useState('')
   const [startText, setStartText] = useState('')
+  const [highlightText, setHighlightText] = useState('')
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [urlTouched, setUrlTouched] = useState(false)
   const [startTouched, setStartTouched] = useState(false)
+  const [highlightTouched, setHighlightTouched] = useState(false)
 
   /** 수정을 시작할 때 적어 두던 새 곡 내용 (수정이 끝나면 되돌린다) */
   const [addDraft, setAddDraft] = useState<AddDraft | null>(null)
@@ -70,7 +75,9 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
     const restore = editId === null ? addDraft : null
     if (loadedId === null) {
       // 새 곡 입력 → 수정
-      setAddDraft(url || startText || title || artist ? { url, startText, title, artist } : null)
+      setAddDraft(
+        url || startText || highlightText || title || artist ? { url, startText, highlightText, title, artist } : null,
+      )
     } else if (editId === null) {
       // 수정 → 새 곡 입력
       setAddDraft(null)
@@ -78,11 +85,15 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
     setLoadedId(editId)
     setUrl(editing?.url ?? restore?.url ?? '')
     setStartText(editing ? (editing.start > 0 ? formatTime(editing.start) : '') : (restore?.startText ?? ''))
+    setHighlightText(
+      editing ? (editing.highlight != null ? formatTime(editing.highlight) : '') : (restore?.highlightText ?? ''),
+    )
     setTitle(editing?.title ?? restore?.title ?? '')
     setArtist(editing?.artist ?? restore?.artist ?? '')
     setSubmitted(false)
     setUrlTouched(false)
     setStartTouched(false)
+    setHighlightTouched(false)
   }
 
   const videoId = useMemo(() => parseYouTubeUrl(url).videoId, [url])
@@ -91,6 +102,10 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
   const startParsed = startTrim === '' ? 0 : parseTimeStrict(startTrim)
   const startInvalid = startParsed === null
   const startSec = startParsed ?? 0
+  const highlightTrim = highlightText.trim()
+  /** 하이라이트는 넣고 싶을 때만: 빈 칸이면 null(안 틂), 알아볼 수 없는 형식이면 highlightInvalid */
+  const highlightSec = highlightTrim === '' ? null : parseTimeStrict(highlightTrim)
+  const highlightInvalid = highlightTrim !== '' && highlightSec === null
   const preview = usePreviewPlayer(videoId, startSec)
 
   const genreName = genres.find((g) => g.id === genreId)?.name ?? ''
@@ -112,7 +127,11 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
       : null
   const titleError = submitted && !title.trim() ? '노래 제목을 적어 주세요.' : null
   const startError = startInvalid && (submitted || startTouched) ? '시작 지점을 0:00 형식으로 적어 주세요.' : null
-  const hasDraft = !!(url || startText || title || artist)
+  const highlightError =
+    highlightInvalid && (submitted || highlightTouched) ? '하이라이트 지점을 0:00 형식으로 적어 주세요. 안 넣으려면 비워 두세요.' : null
+  const duration = preview.status.duration
+  const lateHighlight = highlightSec != null && duration > 0 && highlightSec >= duration
+  const hasDraft = !!(url || startText || highlightText || title || artist)
 
   useImperativeHandle(
     ref,
@@ -137,11 +156,13 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
   function clearInputs() {
     setUrl('')
     setStartText('')
+    setHighlightText('')
     setTitle('')
     setArtist('')
     setSubmitted(false)
     setUrlTouched(false)
     setStartTouched(false)
+    setHighlightTouched(false)
   }
 
   function handleUrlChange(value: string) {
@@ -164,6 +185,23 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
     toast(`시작 지점을 바꿨어요 · ${text}`, 'success')
   }
 
+  function pickHighlightTime() {
+    const t = preview.currentTime()
+    if (t == null) {
+      toast('먼저 영상을 재생해 보세요')
+      return
+    }
+    const text = formatTime(t)
+    setHighlightText(text)
+    setHighlightTouched(false)
+    toast(`하이라이트 지점을 정했어요 · ${text}`, 'success')
+  }
+
+  function previewHighlight() {
+    if (highlightSec == null) return
+    preview.playFrom(highlightSec, highlightSeconds)
+  }
+
   function cancelEdit() {
     preview.stop()
     onEditEnd()
@@ -173,20 +211,34 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
     e.preventDefault()
     setSubmitted(true)
     const cleanTitle = title.trim()
-    if (!videoId || startInvalid || !cleanTitle) {
+    if (!videoId || startInvalid || highlightInvalid || !cleanTitle) {
       playSfx('error')
-      const target = !videoId ? linkRef.current : startInvalid ? startRef.current : titleRef.current
+      const target = !videoId
+        ? linkRef.current
+        : startInvalid
+          ? startRef.current
+          : highlightInvalid
+            ? highlightRef.current
+            : titleRef.current
       target?.focus()
       return
     }
-    // 시작 지점을 안 건드렸으면 원래 값(소수점 포함)을 그대로 둔다
+    // 시작 지점·하이라이트를 안 건드렸으면 원래 값(소수점 포함)을 그대로 둔다
     const start = editing && startTrim === formatTime(editing.start) ? editing.start : startSec
+    const highlight =
+      highlightSec == null
+        ? undefined
+        : editing?.highlight != null && highlightTrim === formatTime(editing.highlight)
+          ? editing.highlight
+          : highlightSec
     const input: SongInput = {
       genreId,
       eraId,
       url: url.trim(),
       videoId,
       start,
+      // 비우면 하이라이트를 뺀다 (수정할 때도 undefined로 덮어써서 지운다)
+      highlight,
       title: cleanTitle,
       artist: artist.trim(),
     }
@@ -305,7 +357,13 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
             </div>
           </div>
 
-          <PreviewPlayer preview={preview} videoId={videoId} start={startSec} clipSeconds={clipSeconds} />
+          <PreviewPlayer
+            preview={preview}
+            videoId={videoId}
+            start={startSec}
+            clipSeconds={clipSeconds}
+            highlight={highlightSec != null ? { at: highlightSec, seconds: highlightSeconds } : null}
+          />
 
           <FieldShell
             label="시작 지점"
@@ -334,6 +392,55 @@ export function SongForm({ editing, genreId, eraId, onCellChange, onEditEnd, ref
                   <PixelIcon name="flag" />
                   지금 위치를 시작 지점으로
                 </PixelButton>
+              </div>
+            )}
+          </FieldShell>
+
+          <FieldShell
+            label="하이라이트 (선택)"
+            hint={`누가 맞히면 여기서부터 ${highlightSeconds}초 틀어 줘요. 비워 두면 안 틀어요. 길이는 설정에서 바꿀 수 있어요.`}
+            error={highlightError}
+          >
+            {({ inputId, describedBy }) => (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="w-28">
+                    <input
+                      ref={highlightRef}
+                      id={inputId}
+                      aria-describedby={describedBy}
+                      aria-invalid={highlightError ? true : undefined}
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="없음"
+                      className={`${inputClass} font-pixel pixel-crisp tabular-nums`}
+                      value={highlightText}
+                      onChange={(e) => setHighlightText(e.target.value)}
+                      onBlur={() => setHighlightTouched(true)}
+                    />
+                  </div>
+                  <PixelButton size="sm" pixel className="min-h-11" disabled={!videoId} onClick={pickHighlightTime}>
+                    <PixelIcon name="flag" />
+                    지금 위치를 하이라이트로
+                  </PixelButton>
+                  <PixelButton
+                    size="sm"
+                    pixel
+                    className="min-h-11"
+                    disabled={!videoId || highlightSec == null}
+                    onClick={previewHighlight}
+                  >
+                    <PixelIcon name="play" />
+                    {highlightSeconds}초 들어 보기
+                  </PixelButton>
+                </div>
+                {lateHighlight && (
+                  <p className="flex items-start gap-2 text-sm text-gold-300">
+                    <PixelIcon name="alert" className="mt-0.5 shrink-0" />
+                    하이라이트 지점이 영상 길이({formatTime(duration)})보다 뒤예요.
+                  </p>
+                )}
               </div>
             )}
           </FieldShell>
