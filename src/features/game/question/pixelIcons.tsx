@@ -10,6 +10,7 @@ const PAUSE = glyph(['XX...XX', 'XX...XX', 'XX...XX', 'XX...XX', 'XX...XX', 'XX.
 const TO_START = glyph(['X.....X', 'X...XXX', 'X.XXXXX', 'XXXXXXX', 'X.XXXXX', 'X...XXX', 'X.....X'])
 const CLOSE = glyph(['XX...XX', 'XXX.XXX', '.XXXXX.', '..XXX..', '.XXXXX.', 'XXX.XXX', 'XX...XX'])
 const CHECK = glyph(['......X', '.....XX', 'X...XX.', 'XX.XX..', '.XXX...', '..X....'])
+const DICE = glyph(['.XXXXX.', 'XX.XX.X', 'XXXXXXX', 'X.XXX.X', 'XXXXXXX', 'X.XX.XX', '.XXXXX.'])
 
 export interface PixelIconProps {
   /** 한 픽셀 크기 (기본 2 → 14px) */
@@ -35,4 +36,9 @@ export function CloseIcon({ scale = 2, className }: PixelIconProps) {
 
 export function CheckIcon({ scale = 2, className }: PixelIconProps) {
   return <PixelSprite sprite={CHECK} scale={scale} className={className} />
+}
+
+/** 주사위 (랜덤 뽑기) */
+export function DiceIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={DICE} scale={scale} className={className} />
 }

@@ -60,6 +60,15 @@ export function cellPool(songs: Song[], usedSongIds: readonly Id[], genreId: Id,
   return songs.filter((s) => s.genreId === genreId && s.eraId === eraId && !used.has(s.id))
 }
 
+/**
+ * "랜덤 뽑기"를 하면 지금 곡을 어떻게 할지.
+ * 들려줬거나 정답을 본 곡은 관객이 이미 들었으니 이번 게임에서 빼고(넘김),
+ * 아직 안 들려준 곡은 다시 뽑힐 수 있게 후보에 넣는다.
+ */
+export function spendsCurrent(q: QuestionState): boolean {
+  return q.revealed || hasPlayed(q)
+}
+
 /** 지금 문제의 점수: 결과가 났으면 받은 점수, 아니면 정답 점수 (몇 초를 들었는지와 상관없다) */
 export function questionPoints(pointsPerAnswer: number, q: QuestionState | null): number {
   if (!q) return 0

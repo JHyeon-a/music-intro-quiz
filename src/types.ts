@@ -87,7 +87,7 @@ export interface LogEntry {
   id: number
   /**
    * answer: 문제 결과 (맞힘·아무도 못 맞힘)
-   * skip: "다른 곡 뽑기"로 넘긴 곡
+   * skip: 들려줬거나 정답을 본 뒤 "랜덤 뽑기"로 넘긴 곡 (아직 안 들려준 곡은 다시 뽑힐 수 있어서 기록하지 않는다)
    * adjust: 점수판에서 직접 고친 점수
    */
   kind: 'answer' | 'skip' | 'adjust'

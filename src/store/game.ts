@@ -23,11 +23,17 @@ import {
   pickWinner,
   remapTurnIndex,
   scoreOf,
+  spendsCurrent,
   turnTeam,
   type CloseEffect,
 } from './gameLogic'
 
 export type OpenResult = 'ok' | 'empty' | 'busy'
+
+export interface RerollOptions {
+  /** 지금 곡을 후보에서 빼고 넘김으로 남긴다 (재생할 수 없는 영상일 때) */
+  discard?: boolean
+}
 
 /** undo()가 알려 주는 것: 무엇을 되돌렸는지, 문제 창이 다시 열렸는지·닫혔는지 */
 export interface UndoResult {
@@ -46,8 +52,12 @@ interface GameActions {
 
   /** 칸을 골라 남은 곡 중 하나를 랜덤으로 연다 */
   openCell(genreId: Id, eraId: Id): OpenResult
-  /** 같은 칸에서 다른 곡을 다시 뽑는다 (지금 곡은 이번 게임에서 제외, 기록에 "넘김"으로 남는다) */
-  rerollQuestion(): OpenResult
+  /**
+   * 랜덤 뽑기: 같은 칸에서 다시 랜덤으로 뽑는다. 아직 안 들려준 지금 곡도 후보에 들어가서 또 나올 수 있다.
+   * 들려줬거나 정답을 본 곡(또는 discard)은 이번 게임에서 빼고 기록에 "넘김"으로 남긴다.
+   * 더 뽑을 곡이 없으면 'empty'.
+   */
+  rerollQuestion(opts?: RerollOptions): OpenResult
   /** 문제 취소: 지금 곡을 다시 뽑힐 수 있게 되돌리고 닫는다 (점수·차례는 그대로) */
   cancelQuestion(): boolean
   /** 문제 창 닫기. 처리 방식은 closeEffect()로 미리 알 수 있다. */
@@ -268,18 +278,23 @@ export const useGame = create<GameStore>()(
           return 'ok'
         },
 
-        rerollQuestion() {
+        rerollQuestion({ discard = false } = {}) {
           const s = get()
           const q = s.current
           if (!q || q.result) return 'busy'
-          const pool = cellPool(libraryNow().songs, s.usedSongIds, q.genreId, q.eraId)
-          if (!pool.length) return 'empty'
+          const songs = libraryNow().songs
+          // 들려줬거나 정답을 봤거나 재생할 수 없는(지워진) 곡은 이번 게임에서 뺀다. 아니면 지금 곡도 다시 후보로.
+          const spend = discard || spendsCurrent(q) || !songs.some((x) => x.id === q.songId)
+          const used = spend ? s.usedSongIds : s.usedSongIds.filter((id) => id !== q.songId)
+          const pool = cellPool(songs, used, q.genreId, q.eraId)
+          // 후보가 지금 곡 하나뿐이면 다시 뽑아도 같은 곡이라 뽑을 게 없다
+          if (!pool.length || (!spend && pool.length < 2)) return 'empty'
           sendPlayback({ type: 'pause' })
           const song = pickRandom(pool)
           const seq = s.questionSeq + 1
           set({
             questionSeq: seq,
-            usedSongIds: [...s.usedSongIds, song.id],
+            usedSongIds: [...used, song.id],
             current: {
               songId: song.id,
               genreId: q.genreId,
@@ -290,9 +305,8 @@ export const useGame = create<GameStore>()(
               result: null,
               seq,
             },
-            log: [...s.log, songLog(s, 'skip', q, 'none', 0)],
-            logSeq: s.logSeq + 1,
-            undoStack: withUndo(s, 'reroll', '다른 곡 뽑기', q.songId),
+            ...(spend ? { log: [...s.log, songLog(s, 'skip', q, 'none', 0)], logSeq: s.logSeq + 1 } : {}),
+            undoStack: withUndo(s, 'reroll', '랜덤 뽑기', q.songId),
           })
           return 'ok'
         },

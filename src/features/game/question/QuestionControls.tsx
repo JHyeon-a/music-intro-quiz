@@ -4,16 +4,16 @@ import type { Id } from '../../../types'
 import { Dialog, PixelButton } from '../../../components/ui'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
-import { youTubeErrorMessage } from '../../../lib/youtube'
+import { YT_LOAD_ERROR, youTubeErrorMessage } from '../../../lib/youtube'
 import { useGame } from '../../../store/game'
-import { cellInfo, closeEffect } from '../../../store/gameLogic'
+import { cellInfo, closeEffect, spendsCurrent } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
 import { usePlayerStatus } from '../../../store/playerStatus'
 import { toast } from '../../../store/ui'
 import { usePresenterConnection } from '../../presenter/connectionStore'
 import { undoLast } from '../screen/gameCommands'
 import { PlayerBar } from './PlayerBar'
-import { CheckIcon, CloseIcon, ToStartIcon } from './pixelIcons'
+import { CheckIcon, CloseIcon, DiceIcon, ToStartIcon } from './pixelIcons'
 import { useQuestionShortcuts } from './useQuestionShortcuts'
 import { useQuestionView, type QuestionView } from './useQuestionView'
 
@@ -27,7 +27,7 @@ export interface QuestionControlsProps {
 type TvLink = 'off' | 'unarmed' | 'ok'
 
 /**
- * 진행자용 조작부: 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 다른 곡 뽑기, 닫기, 단축키.
+ * 진행자용 조작부: 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 랜덤 뽑기, 닫기, 단축키.
  * 진행하는 창에서만 그리므로 효과음·타이머를 여기서 써도 된다.
  */
 export function QuestionControls({ variant }: QuestionControlsProps) {
@@ -35,6 +35,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const { open, view } = useQuestionView()
   const ready = usePlayerStatus((s) => s.ready)
   const error = usePlayerStatus((s) => s.error)
+  const statusVideoId = usePlayerStatus((s) => s.videoId)
   const teams = useLibrary((s) => s.teams)
   const songs = useLibrary((s) => s.songs)
   const usedSongIds = useGame((s) => s.usedSongIds)
@@ -57,6 +58,11 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     () => (genreId && eraId ? cellInfo(songs, usedSongIds, genreId, eraId).remaining : 0),
     [songs, usedSongIds, genreId, eraId],
   )
+  /** 이 영상은 재생이 막혀 있음 (플레이어 스크립트를 못 불러온 건 곡 탓이 아니라서 빼고) */
+  const broken =
+    tv === 'ok' && error != null && error !== YT_LOAD_ERROR && !!song && (statusVideoId == null || statusVideoId === song.videoId)
+  /** 랜덤 뽑기를 하면 지금 곡을 이번 게임에서 빼는지 (들려줬거나 정답을 봤거나 재생할 수 없는 곡) */
+  const spend = !!view && (!song || broken || spendsCurrent(view.q))
 
   /* ---------------- 동작 ---------------- */
 
@@ -109,12 +115,12 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   }
 
   const reroll = () => {
-    const r = useGame.getState().rerollQuestion()
+    const r = useGame.getState().rerollQuestion({ discard: broken })
     if (r === 'ok') {
       playSfx('open')
     } else if (r === 'empty') {
       playSfx('error')
-      toast('이 칸에 남은 곡이 없어요')
+      toast(spend ? '이 칸에 남은 곡이 없어요' : '이 칸에는 이 곡 말고 뽑을 곡이 없어요')
     }
   }
 
@@ -192,6 +198,13 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   if (!view) return null
 
   const q = view.q
+  const rerollNote = spend
+    ? remaining > 0
+      ? `이 곡 빼고 ${remaining}곡`
+      : '남은 곡 없음'
+    : remaining > 0
+      ? `지금 곡 포함 ${remaining + 1}곡`
+      : '다른 곡 없음'
 
   return (
     <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
@@ -235,10 +248,9 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PixelButton size={presenter ? 'md' : 'sm'} onClick={reroll} disabled={!!q.result}>
-          다른 곡 뽑기
-          <span className="font-sans text-xs font-medium text-mist-300">
-            {remaining > 0 ? `남은 ${remaining}곡` : '남은 곡 없음'}
-          </span>
+          <DiceIcon />
+          랜덤 뽑기
+          <span className="font-sans text-xs font-medium text-mist-300">{rerollNote}</span>
         </PixelButton>
         <PixelButton size={presenter ? 'md' : 'sm'} onClick={requestClose}>
           <CloseIcon />
@@ -406,7 +418,7 @@ function StatusLine({ presenter, tv, missing, error, ready }: StatusLineProps) {
   if (missing) {
     return (
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold text-cream">
-        곡 정보를 찾을 수 없어요. ‘다른 곡 뽑기’로 바꿔 주세요.
+        곡 정보를 찾을 수 없어요. ‘랜덤 뽑기’로 바꿔 주세요.
       </p>
     )
   }
@@ -423,7 +435,7 @@ function StatusLine({ presenter, tv, missing, error, ready }: StatusLineProps) {
   if (error != null) {
     return (
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold leading-relaxed text-cream">
-        {youTubeErrorMessage(error)} ‘다른 곡 뽑기’로 다른 곡을 뽑아 보세요.
+        {youTubeErrorMessage(error)} ‘랜덤 뽑기’로 다른 곡을 뽑아 보세요.
       </p>
     )
   }
