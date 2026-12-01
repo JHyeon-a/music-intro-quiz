@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, useReducedMotion } from 'motion/react'
 import type { Id } from '../../../types'
 import { Dialog, PixelButton } from '../../../components/ui'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
@@ -26,9 +25,6 @@ export interface QuestionControlsProps {
 
 /** 진행자 화면에서 게임 화면(TV) 창의 상태: 연결 안 됨 / 연결됐지만 클릭 전 / 준비됨 (한 화면 모드는 늘 ok) */
 type TvLink = 'off' | 'unarmed' | 'ok'
-
-/** 결과가 나온 뒤 저절로 다음 문제로 넘어가기까지 */
-const AUTO_NEXT_MS = 2800
 
 /**
  * 진행자용 조작부: 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 다른 곡 뽑기, 닫기, 단축키.
@@ -173,24 +169,6 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   useQuestionShortcuts(open, { clip: playClip, toggle: togglePlay, reveal, close: requestClose })
 
-  /* ---------------- 결과 뒤 자동으로 다음 문제 ---------------- */
-
-  /**
-   * "그대로 두기"를 누른 문제 (문제 번호로 기억한다: 기록 창에서 맞힌 팀을 바꿔 결과가 새로 바뀌어도
-   * 이 문제는 계속 자동으로 넘어가지 않는다)
-   */
-  const seq = useGame((s) => s.current?.seq ?? null)
-  const [heldSeq, setHeldSeq] = useState<number | null>(null)
-  const held = result != null && seq != null && heldSeq === seq
-  useEffect(() => {
-    if (!result || held) return
-    const t = window.setTimeout(() => {
-      const g = useGame.getState()
-      if (g.current && g.current.result === result) g.dismissQuestion()
-    }, AUTO_NEXT_MS)
-    return () => window.clearTimeout(t)
-  }, [result, held])
-
   /* ---------------- 누른 버튼이 사라지면 포커스를 알맞은 곳으로 ---------------- */
 
   const hasResult = result != null
@@ -248,8 +226,6 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
         <ResultPanel
           view={view}
           big={presenter}
-          held={held}
-          onHold={() => setHeldSeq(q.seq)}
           onUndo={undo}
           onNext={next}
         />
@@ -511,14 +487,12 @@ function AwardButtons({ view, big, teams, onAward }: AwardButtonsProps) {
 interface ResultPanelProps {
   view: QuestionView
   big: boolean
-  held: boolean
-  onHold(): void
   onUndo(): void
   onNext(): void
 }
 
-function ResultPanel({ view, big, held, onHold, onUndo, onNext }: ResultPanelProps) {
-  const reduce = useReducedMotion()
+/** 결과: 저절로 넘어가지 않고 진행자가 '다음 문제'를 누를 때까지 그대로 둔다 */
+function ResultPanel({ view, big, onUndo, onNext }: ResultPanelProps) {
   const result = view.q.result
   if (!result) return null
   const none = result.teamId === 'none'
@@ -543,23 +517,6 @@ function ResultPanel({ view, big, held, onHold, onUndo, onNext }: ResultPanelPro
         </p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        {!held && !reduce && (
-          <div className="h-1 w-full bg-night-500" aria-hidden="true">
-            <motion.div
-              key={view.q.seq}
-              className="h-full origin-left bg-gold-400"
-              initial={{ scaleX: 1 }}
-              animate={{ scaleX: 0 }}
-              transition={{ duration: AUTO_NEXT_MS / 1000, ease: 'linear' }}
-            />
-          </div>
-        )}
-        <p className="text-xs text-mist-300">
-          {held ? '자동으로 넘어가지 않아요. 준비되면 ‘다음 문제’를 눌러 주세요.' : '잠시 후 다음 문제로 넘어가요.'}
-        </p>
-      </div>
-
       <PixelButton variant="gold" size={big ? 'xl' : 'lg'} onClick={onNext} data-next-question="" className="w-full">
         다음 문제
       </PixelButton>
@@ -568,11 +525,6 @@ function ResultPanel({ view, big, held, onHold, onUndo, onNext }: ResultPanelPro
         <PixelButton size="sm" onClick={onUndo}>
           되돌리기
         </PixelButton>
-        {!held && (
-          <PixelButton size="sm" variant="ghost" onClick={onHold}>
-            그대로 두기
-          </PixelButton>
-        )}
       </div>
     </div>
   )
