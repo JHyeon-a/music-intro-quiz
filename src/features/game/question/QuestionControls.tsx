@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useReducedMotion } from 'motion/react'
 import type { Id } from '../../../types'
 import { Dialog, PixelButton } from '../../../components/ui'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
@@ -12,8 +13,17 @@ import { usePlayerStatus } from '../../../store/playerStatus'
 import { toast } from '../../../store/ui'
 import { usePresenterConnection } from '../../presenter/connectionStore'
 import { undoLast } from '../screen/gameCommands'
+import {
+  DRAW_POP_MS,
+  DRAW_TOTAL_MS,
+  isDrawing,
+  playDrawPicked,
+  playOpenSound,
+  skipDraw,
+  stopDrawSound,
+} from './draw'
 import { PlayerBar } from './PlayerBar'
-import { CheckIcon, CloseIcon, DiceIcon, ToStartIcon } from './pixelIcons'
+import { CheckIcon, CloseIcon, DiceIcon, SkipIcon, ToStartIcon } from './pixelIcons'
 import { useQuestionShortcuts } from './useQuestionShortcuts'
 import { useQuestionView, type QuestionView } from './useQuestionView'
 
@@ -27,7 +37,7 @@ export interface QuestionControlsProps {
 type TvLink = 'off' | 'unarmed' | 'ok'
 
 /**
- * 진행자용 조작부: 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 랜덤 뽑기, 닫기, 단축키.
+ * 진행자용 조작부: 공 뽑기 건너뛰기, 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 랜덤 뽑기, 닫기, 단축키.
  * 진행하는 창에서만 그리므로 효과음·타이머를 여기서 써도 된다.
  */
 export function QuestionControls({ variant }: QuestionControlsProps) {
@@ -42,6 +52,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const result = useGame((s) => s.current?.result ?? null)
   const tvConnected = usePresenterConnection((s) => s.connected)
   const tvArmed = usePresenterConnection((s) => s.armed)
+  const reduce = useReducedMotion()
   const rootRef = useRef<HTMLDivElement>(null)
   const [confirmClose, setConfirmClose] = useState(false)
 
@@ -52,6 +63,8 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const tv: TvLink = !presenter ? 'ok' : !tvConnected ? 'off' : !tvArmed ? 'unarmed' : 'ok'
   const song = view?.song ?? null
   const canPlay = open && !!song && tv === 'ok' && ready && error == null
+  /** 공 뽑기 연출 중 (화면에 추첨기가 떠 있음) */
+  const drawing = open && !!view?.draw
   const genreId = view?.q.genreId
   const eraId = view?.q.eraId
   const remaining = useMemo(
@@ -115,9 +128,10 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   }
 
   const reroll = () => {
-    const r = useGame.getState().rerollQuestion({ discard: broken })
+    if (drawing) return
+    const r = useGame.getState().rerollQuestion({ draw: !reduce, discard: broken })
     if (r === 'ok') {
-      playSfx('open')
+      playOpenSound()
     } else if (r === 'empty') {
       playSfx('error')
       toast(spend ? '이 칸에 남은 곡이 없어요' : '이 칸에는 이 곡 말고 뽑을 곡이 없어요')
@@ -173,24 +187,49 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     }
   }
 
-  useQuestionShortcuts(open, { clip: playClip, toggle: togglePlay, reveal, close: requestClose })
+  useQuestionShortcuts(open, {
+    clip: playClip,
+    // 공 뽑기 중에 Space는 건너뛰기
+    toggle: () => (useGame.getState().current?.draw ? skipDraw() : togglePlay()),
+    reveal,
+    close: requestClose,
+  })
+
+  /* ---------------- 공 뽑기 연출: 시간이 되면 공이 나오는 소리, 다 끝나면 문제로 ---------------- */
+
+  const drawSeq = useGame((s) => (s.current?.draw ? s.current.seq : null))
+  useEffect(() => {
+    if (drawSeq == null) return
+    const pick = window.setTimeout(() => playDrawPicked(drawSeq), DRAW_POP_MS)
+    const end = window.setTimeout(() => useGame.getState().finishDraw(drawSeq), DRAW_TOTAL_MS)
+    return () => {
+      window.clearTimeout(pick)
+      window.clearTimeout(end)
+      // 재생 버튼·닫기 등으로 연출이 먼저 끝났으면 섞는 소리도 끈다 (연출이 아직 진행 중이면 그대로)
+      if (!isDrawing(drawSeq)) stopDrawSound()
+    }
+  }, [drawSeq])
 
   /* ---------------- 누른 버튼이 사라지면 포커스를 알맞은 곳으로 ---------------- */
 
   const hasResult = result != null
   const revealed = !!view?.q.revealed
-  const focusKey = `${hasResult}-${revealed}`
+  const focusKey = `${hasResult}-${revealed}-${drawing}`
   const lastFocusKey = useRef(focusKey)
   useEffect(() => {
-    if (lastFocusKey.current === focusKey) return
+    const prev = lastFocusKey.current
+    if (prev === focusKey) return
     lastFocusKey.current = focusKey
     const active = document.activeElement
-    if (active && active !== document.body) return
+    // 공 뽑기의 건너뛰기 버튼은 사라지는 중이라 거기 있던 포커스도 옮긴다
+    if (active && active !== document.body && !active.matches('[data-draw-skip]')) return
+    // 건너뛰기 버튼이 사라졌으면 첫 듣기 버튼으로
+    const drawEnded = prev.endsWith('-true') && !drawing
     const target = rootRef.current?.querySelector<HTMLElement>(
-      hasResult ? '[data-next-question]' : '[data-award-first]',
+      hasResult ? '[data-next-question]' : drawEnded ? '[data-clip-index="0"]' : '[data-award-first]',
     )
     target?.focus({ preventScroll: true })
-  }, [focusKey, hasResult])
+  }, [focusKey, hasResult, drawing])
 
   /* ---------------- 그리기 ---------------- */
 
@@ -208,7 +247,8 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   return (
     <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
-      {presenter && <PresenterStrip view={view} live={tv === 'ok'} />}
+      {/* 공 뽑기 건너뛰기: 한 화면 모드는 추첨기 그림 위, 진행자 화면은 이 줄 (그림이 TV에만 있으므로) */}
+      {presenter && <PresenterStrip view={view} live={tv === 'ok'} drawing={drawing} onSkip={skipDraw} />}
 
       <ClipButtons view={view} big={presenter} canPlay={canPlay} onPlay={playClip} />
 
@@ -247,7 +287,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PixelButton size={presenter ? 'md' : 'sm'} onClick={reroll} disabled={!!q.result}>
+        <PixelButton size={presenter ? 'md' : 'sm'} onClick={reroll} disabled={!!q.result || drawing}>
           <DiceIcon />
           랜덤 뽑기
           <span className="font-sans text-xs font-medium text-mist-300">{rerollNote}</span>
@@ -546,8 +586,16 @@ function ResultPanel({ view, big, onUndo, onNext }: ResultPanelProps) {
 /* 진행자 화면 전용                                                       */
 /* ------------------------------------------------------------------ */
 
-/** live: 게임 화면 창이 준비됨 (아니면 플레이어 상태가 오래된 것일 수 있어 "재생 중"을 띄우지 않는다) */
-function PresenterStrip({ view, live }: { view: QuestionView; live: boolean }) {
+interface PresenterStripProps {
+  view: QuestionView
+  /** 게임 화면 창이 준비됨 (아니면 플레이어 상태가 오래된 것일 수 있어 "재생 중"을 띄우지 않는다) */
+  live: boolean
+  /** TV에서 공 뽑기 연출 중이면 재생 상태 대신 건너뛰기 버튼 (Space로도 건너뛴다) */
+  drawing: boolean
+  onSkip(): void
+}
+
+function PresenterStrip({ view, live, drawing, onSkip }: PresenterStripProps) {
   const state = usePlayerStatus((s) => s.state)
   const playing = live && (state === 'playing' || state === 'buffering')
   const result = view.q.result
@@ -567,7 +615,20 @@ function PresenterStrip({ view, live }: { view: QuestionView; live: boolean }) {
           {result ? (none ? '0점' : `+${result.points}점`) : `${view.points}점`}
         </p>
       </div>
-      <Chip on={playing}>{!live ? '게임 화면 대기' : playing ? '재생 중' : '멈춤'}</Chip>
+      {drawing ? (
+        <div className="flex flex-col items-end gap-2">
+          <p role="status" className="flex items-center gap-2 font-pixel pixel-crisp text-sm leading-none text-gold-300">
+            <span aria-hidden="true" className="size-2 shrink-0 animate-blink bg-gold-400" />
+            게임 화면에서 공을 뽑는 중
+          </p>
+          <PixelButton variant="gold" onClick={onSkip} aria-keyshortcuts="Space">
+            건너뛰기
+            <SkipIcon />
+          </PixelButton>
+        </div>
+      ) : (
+        <Chip on={playing}>{!live ? '게임 화면 대기' : playing ? '재생 중' : '멈춤'}</Chip>
+      )}
     </div>
   )
 }

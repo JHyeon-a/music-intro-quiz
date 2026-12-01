@@ -14,6 +14,8 @@ export type SfxName =
   | 'coin' // 점수 획득
   | 'pass' // 아무도 못 맞힘
   | 'win' // 우승
+  | 'draw' // 공 뽑기: 공이 섞이는 소리 (~0.75초)
+  | 'drawn' // 공 뽑기: 공이 톡 나오는 소리
   | 'error'
 
 type Wave = 'pulse' | 'square' | 'triangle'
@@ -162,6 +164,60 @@ function rustle(c: AudioContext, out: AudioNode, t0: number, at: number, dur: nu
   }
 }
 
+/** 아주 짧은 '딸깍' (공끼리 부딪는 소리): 좁은 대역의 잡음을 순간만 */
+function clack(c: AudioContext, out: AudioNode, t0: number, at: number, freq: number, vol: number) {
+  if (!noise) return
+  const src = c.createBufferSource()
+  src.buffer = noise
+  const band = c.createBiquadFilter()
+  band.type = 'bandpass'
+  band.Q.value = 5
+  band.frequency.value = freq
+  const start = t0 + at
+  const g = c.createGain()
+  g.gain.setValueAtTime(0, start)
+  g.gain.linearRampToValueAtTime(vol, start + 0.002)
+  g.gain.exponentialRampToValueAtTime(0.0001, start + 0.04)
+  src.connect(band)
+  band.connect(g)
+  g.connect(out)
+  // 잡음 버퍼(0.3초)의 아무 데서나 시작해서 딸깍마다 소리가 조금씩 다르게
+  src.start(start, (freq % 997) / 4000)
+  src.stop(start + 0.05)
+  src.onended = () => {
+    src.disconnect()
+    band.disconnect()
+    g.disconnect()
+  }
+}
+
+/** 낮게 깔리는 바람 소리 (추첨기 송풍): 잡음을 되풀이하며 저역만 */
+function air(c: AudioContext, out: AudioNode, t0: number, dur: number, vol: number) {
+  if (!noise) return
+  const src = c.createBufferSource()
+  src.buffer = noise
+  src.loop = true
+  const low = c.createBiquadFilter()
+  low.type = 'lowpass'
+  low.frequency.value = 700
+  const g = c.createGain()
+  const end = t0 + dur
+  g.gain.setValueAtTime(0, t0)
+  g.gain.linearRampToValueAtTime(vol, t0 + 0.08)
+  g.gain.linearRampToValueAtTime(vol * 0.7, end - 0.12)
+  g.gain.linearRampToValueAtTime(0, end)
+  src.connect(low)
+  low.connect(g)
+  g.connect(out)
+  src.start(t0)
+  src.stop(end + 0.02)
+  src.onended = () => {
+    src.disconnect()
+    low.disconnect()
+    g.disconnect()
+  }
+}
+
 type Recipe = (c: AudioContext, out: AudioNode, t0: number) => void
 
 const notes =
@@ -256,6 +312,30 @@ const RECIPES: Record<SfxName, Recipe> = {
     play(c, out, t0, { at: 1.52, note: 108, dur: 0.09, vol: 0.28, pluck: true })
   },
 
+  // 추첨기 바람 + 공이 이리저리 부딪는 딸깍 소리 (간격·높이는 정해진 순서로 흔들어 매번 같게)
+  draw: (c, out, t0) => {
+    const dur = 0.75
+    air(c, out, t0, dur, 0.22)
+    let t = 0
+    for (let k = 0; t < dur - 0.06; k++) {
+      clack(c, out, t0, t, 2300 + ((k * 1543) % 2900), 0.38 + ((k * 7) % 5) * 0.06)
+      if (k % 3 === 1) {
+        play(c, out, t0, { at: t, note: 86 + ((k * 5) % 10), dur: 0.03, wave: 'square', vol: 0.16, pluck: true })
+      }
+      t += 0.03 + ((k * 37) % 45) / 1000
+    }
+  },
+
+  // 공이 '뽕' 하고 나온 뒤 반짝 세 음
+  drawn: (c, out, t0) => {
+    rustle(c, out, t0, 0, 0.06, 0.45)
+    play(c, out, t0, { at: 0, note: 64, slideTo: 79, dur: 0.08, wave: 'square', vol: 0.5 })
+    play(c, out, t0, { at: 0.09, note: 88, dur: 0.07, vol: 0.5, pluck: true })
+    play(c, out, t0, { at: 0.15, note: 91, dur: 0.07, vol: 0.45, pluck: true })
+    play(c, out, t0, { at: 0.21, note: 96, dur: 0.22, vol: 0.45, pluck: true })
+    play(c, out, t0, { at: 0.21, note: 72, dur: 0.22, wave: 'triangle', vol: 0.8 })
+  },
+
   // 낮고 짧은 '부-부'
   error: notes([
     { at: 0, note: 45, slideTo: 43, dur: 0.09, wave: 'square', vol: 0.65 },
@@ -263,16 +343,42 @@ const RECIPES: Record<SfxName, Recipe> = {
   ]),
 }
 
-/** 효과음 재생. 사용자 동작(클릭·키) 처리기 안에서만, 조작하는 창에서만 부를 것. */
-export function playSfx(name: SfxName): void {
+const noop = () => {}
+
+/** 가장 긴 효과음(우승 징글)보다 넉넉히: 이 시간이 지나면 소리 하나의 볼륨 노드를 정리한다 */
+const SFX_CLEANUP_MS = 4000
+
+/**
+ * 효과음 재생. 사용자 동작(클릭·키) 처리기 안에서만, 조작하는 창에서만 부를 것.
+ * 돌려주는 함수를 부르면 그 소리를 바로 줄여서 끈다 (건너뛰기 등).
+ */
+export function playSfx(name: SfxName): () => void {
   try {
-    if (!useUi.getState().soundOn) return
+    if (!useUi.getState().soundOn) return noop
     const audio = getAudio()
-    if (!audio) return
+    if (!audio) return noop
     const recipe = RECIPES[name]
-    if (!recipe) return
-    recipe(audio.c, audio.out, audio.c.currentTime + 0.012)
+    if (!recipe) return noop
+    const { c, out } = audio
+    // 소리마다 볼륨 노드를 따로 둬서 중간에 끊을 수 있게 한다
+    const gain = c.createGain()
+    gain.connect(out)
+    recipe(c, gain, c.currentTime + 0.012)
+    let done = false
+    const release = (fade: boolean) => {
+      if (done) return
+      done = true
+      try {
+        if (fade) gain.gain.setTargetAtTime(0, c.currentTime, 0.012)
+        window.setTimeout(() => gain.disconnect(), fade ? 150 : 0)
+      } catch {
+        /* 오디오가 이미 닫힘 */
+      }
+    }
+    window.setTimeout(() => release(false), SFX_CLEANUP_MS)
+    return () => release(true)
   } catch {
     // 소리는 실패해도 게임은 계속된다
+    return noop
   }
 }

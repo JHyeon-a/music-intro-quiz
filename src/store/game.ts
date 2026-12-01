@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type {
+  DrawState,
   GameCore,
   GameMode,
   GameState,
   Id,
   LogEntry,
   QuestionState,
+  Song,
   SyncedGameState,
   UndoEntry,
   UndoKind,
@@ -17,6 +19,7 @@ import { useLibrary } from './library'
 import { usePlayerStatus } from './playerStatus'
 import { appStorage } from './storage'
 import {
+  DRAW_MAX_BALLS,
   cellPool,
   closeEffect,
   emptyGame,
@@ -30,7 +33,12 @@ import {
 
 export type OpenResult = 'ok' | 'empty' | 'busy'
 
-export interface RerollOptions {
+export interface OpenOptions {
+  /** 뽑을 곡이 여러 개면 공 뽑기 연출을 보여 준다 (움직임 줄이기면 끈다) */
+  draw?: boolean
+}
+
+export interface RerollOptions extends OpenOptions {
   /** 지금 곡을 후보에서 빼고 넘김으로 남긴다 (재생할 수 없는 영상일 때) */
   discard?: boolean
 }
@@ -51,13 +59,15 @@ interface GameActions {
   setMode(mode: GameMode): void
 
   /** 칸을 골라 남은 곡 중 하나를 랜덤으로 연다 */
-  openCell(genreId: Id, eraId: Id): OpenResult
+  openCell(genreId: Id, eraId: Id, opts?: OpenOptions): OpenResult
   /**
    * 랜덤 뽑기: 같은 칸에서 다시 랜덤으로 뽑는다. 아직 안 들려준 지금 곡도 후보에 들어가서 또 나올 수 있다.
    * 들려줬거나 정답을 본 곡(또는 discard)은 이번 게임에서 빼고 기록에 "넘김"으로 남긴다.
    * 더 뽑을 곡이 없으면 'empty'.
    */
   rerollQuestion(opts?: RerollOptions): OpenResult
+  /** 공 뽑기 연출을 끝낸다 (시간이 다 됐거나 건너뛰기). seq를 주면 그 문제일 때만. */
+  finishDraw(seq?: number): void
   /** 문제 취소: 지금 곡을 다시 뽑힐 수 있게 되돌리고 닫는다 (점수·차례는 그대로) */
   cancelQuestion(): boolean
   /** 문제 창 닫기. 처리 방식은 closeEffect()로 미리 알 수 있다. */
@@ -107,6 +117,32 @@ function libraryNow() {
 
 function pickRandom<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)]
+}
+
+function shuffled<T>(list: readonly T[]): T[] {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+/** 공 뽑기 연출: 후보가 둘 이상이고 연출을 켰을 때만. 공이 너무 많으면 뽑힌 곡 + 랜덤으로 골라 넣는다. */
+function drawFor(pool: Song[], picked: Song, enabled: boolean): DrawState | null {
+  if (!enabled || pool.length < 2) return null
+  const others = shuffled(pool.filter((s) => s.id !== picked.id)).slice(0, DRAW_MAX_BALLS - 1)
+  return { songIds: shuffled([picked.id, ...others.map((s) => s.id)]) }
+}
+
+/** 새로 연 문제 (공 뽑기 연출 포함) */
+function freshQuestion(song: Song, genreId: Id, eraId: Id, seq: number, draw: DrawState | null): QuestionState {
+  return { songId: song.id, genreId, eraId, tier: -1, played: false, revealed: false, result: null, seq, draw }
+}
+
+/** 문제를 진행하기 시작하면(재생·정답 공개 등) 공 뽑기 연출은 바로 끝낸다 */
+function settled(q: QuestionState): QuestionState {
+  return q.draw ? { ...q, draw: null } : q
 }
 
 /**
@@ -207,7 +243,8 @@ function restoredQuestion(kind: UndoKind, before: QuestionState, live: QuestionS
   }
   // 정답 처리는 늘 정답을 공개하므로, 그걸 되돌려도 공개된 채로 둔다
   if (kind === 'award') q = { ...q, revealed: true }
-  return q
+  // 공 뽑기 연출은 다시 보여 주지 않는다
+  return settled(q)
 }
 
 /** 문제 창을 바꾸는 일 (되돌리면 문제 창도 그때로) */
@@ -232,7 +269,7 @@ export const useGame = create<GameStore>()(
         const label = teamId === 'none' ? '아무도 못 맞힘 처리' : `정답 처리 (${teamName(teamId)} +${points}점)`
         set({
           scores,
-          current: close ? null : { ...q, revealed: true, result: { teamId, points } },
+          current: close ? null : { ...q, revealed: true, result: { teamId, points }, draw: null },
           log: [...s.log, songLog(s, 'answer', q, teamId, points)],
           logSeq: s.logSeq + 1,
           turnIndex: (s.turnIndex + 1) % Math.max(1, lib.teams.length),
@@ -262,7 +299,7 @@ export const useGame = create<GameStore>()(
           set({ mode })
         },
 
-        openCell(genreId, eraId) {
+        openCell(genreId, eraId, { draw = false } = {}) {
           const s = get()
           if (s.current) return 'busy'
           const pool = cellPool(libraryNow().songs, s.usedSongIds, genreId, eraId)
@@ -272,13 +309,13 @@ export const useGame = create<GameStore>()(
           set({
             questionSeq: seq,
             usedSongIds: [...s.usedSongIds, song.id],
-            current: { songId: song.id, genreId, eraId, tier: -1, played: false, revealed: false, result: null, seq },
+            current: freshQuestion(song, genreId, eraId, seq, drawFor(pool, song, draw)),
             undoStack: withUndo(s, 'open', `칸 열기 (${cellName(genreId, eraId)})`, song.id),
           })
           return 'ok'
         },
 
-        rerollQuestion({ discard = false } = {}) {
+        rerollQuestion({ draw = false, discard = false } = {}) {
           const s = get()
           const q = s.current
           if (!q || q.result) return 'busy'
@@ -295,20 +332,17 @@ export const useGame = create<GameStore>()(
           set({
             questionSeq: seq,
             usedSongIds: [...used, song.id],
-            current: {
-              songId: song.id,
-              genreId: q.genreId,
-              eraId: q.eraId,
-              tier: -1,
-              played: false,
-              revealed: false,
-              result: null,
-              seq,
-            },
+            current: freshQuestion(song, q.genreId, q.eraId, seq, drawFor(pool, song, draw)),
             ...(spend ? { log: [...s.log, songLog(s, 'skip', q, 'none', 0)], logSeq: s.logSeq + 1 } : {}),
             undoStack: withUndo(s, 'reroll', '랜덤 뽑기', q.songId),
           })
           return 'ok'
+        },
+
+        finishDraw(seq) {
+          const q = get().current
+          if (!q?.draw || (seq != null && q.seq !== seq)) return
+          set({ current: settled(q) })
         },
 
         cancelQuestion() {
@@ -340,7 +374,7 @@ export const useGame = create<GameStore>()(
           if (!q) return
           const seconds = libraryNow().settings.clipSeconds[index]
           if (!seconds) return
-          set({ current: markPlayed(q, index) })
+          set({ current: settled(markPlayed(q, index)) })
           sendPlayback({ type: 'clip', seconds })
         },
 
@@ -352,7 +386,7 @@ export const useGame = create<GameStore>()(
           const st = usePlayerStatus.getState().state
           const starting = st !== 'playing' && st !== 'buffering'
           if (starting) {
-            set({ current: markPlayed(q, null) })
+            set({ current: settled(markPlayed(q, null)) })
             sendPlayback({ type: 'play' })
           } else {
             sendPlayback({ type: 'pause' })
@@ -362,7 +396,7 @@ export const useGame = create<GameStore>()(
         seekTo(seconds) {
           const q = get().current
           if (!q) return
-          set({ current: markPlayed(q, null) })
+          set({ current: settled(markPlayed(q, null)) })
           sendPlayback({ type: 'seek', to: seconds })
         },
 
@@ -376,7 +410,7 @@ export const useGame = create<GameStore>()(
 
         reveal() {
           const q = get().current
-          if (q && !q.revealed) set({ current: { ...q, revealed: true } })
+          if (q && !q.revealed) set({ current: { ...q, revealed: true, draw: null } })
         },
 
         award(teamId) {
@@ -570,7 +604,8 @@ export const useGame = create<GameStore>()(
         scores: s.scores,
         usedSongIds: s.usedSongIds,
         turnIndex: s.turnIndex,
-        current: s.current,
+        // 공 뽑기 연출은 저장하지 않는다 (새로고침하면 바로 문제로)
+        current: s.current && settled(s.current),
         log: s.log,
         logSeq: s.logSeq,
         undoStack: s.undoStack,

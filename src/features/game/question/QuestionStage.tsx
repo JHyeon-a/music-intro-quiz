@@ -4,6 +4,8 @@ import { burstConfetti, PixelSnow } from '../../../components/fx'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { youTubeErrorMessage } from '../../../lib/youtube'
 import { usePlayerStatus } from '../../../store/playerStatus'
+import { skipDraw } from './draw'
+import { LotteryDraw } from './LotteryDraw'
 import { PlayerSlot } from './PlayerSlot'
 import { pixelSteps } from './pixelEase'
 import { PlayingScene } from './scenes/PlayingScene'
@@ -124,7 +126,9 @@ function StageHeader({ view, audience }: { view: QuestionView | null; audience: 
               {view.number > 0 && (
                 <>
                   {' '}
-                  <span className="text-mist-400">·</span> <span className="text-gold-400">{view.number}번</span>
+                  <span className="text-mist-400">·</span>{' '}
+                  {/* 공 뽑기 중에는 번호를 가린다 (공이 나오면 공개) */}
+                  <span className="text-gold-400">{view.draw ? '?' : view.number}번</span>
                 </>
               )}
             </>
@@ -237,6 +241,19 @@ function VideoBox({ view, open, audience, boxRef, style }: VideoBoxProps) {
         errorMsg={errorMsg}
         missing={!!view && !song}
       />
+
+      {/* 칸에 곡이 여러 개면 먼저 공 뽑기 (한 화면 모드는 눌러서 건너뛸 수 있다) */}
+      <AnimatePresence>
+        {open && view?.draw && (
+          <LotteryDraw
+            key={view.q.seq}
+            draw={view.draw}
+            seed={view.q.seq}
+            audience={audience}
+            onSkip={audience ? undefined : skipDraw}
+          />
+        )}
+      </AnimatePresence>
 
       {revealed && errorMsg && (
         <p className="absolute inset-x-0 top-0 bg-berry-700 px-[3%] py-[1.6%] text-center text-[max(0.8125rem,1.8cqw)] font-semibold text-cream">
@@ -437,7 +454,7 @@ function AnswerArea({ view, audience }: { view: QuestionView | null; audience: b
               audience ? 'text-[min(5vh,3.5vw)]' : 'text-lg'
             }`}
           >
-            어떤 노래일까요?
+            {view?.draw ? '몇 번 곡이 나올까요?' : '어떤 노래일까요?'}
           </p>
           <Listening audience={audience} />
         </div>

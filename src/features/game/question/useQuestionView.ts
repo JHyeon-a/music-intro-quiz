@@ -21,6 +21,29 @@ export interface QuestionView {
   points: number
   /** 결과가 났고 맞힌 팀이 있으면 그 팀 이름 */
   winnerName: string | null
+  /** 공 뽑기 연출 중이면 추첨기에 넣은 공들 */
+  draw: DrawView | null
+}
+
+export interface DrawView {
+  /** 공에 적힌 번호 (정답표 번호) */
+  balls: number[]
+  /** balls 중 뽑힌 공의 자리 */
+  picked: number
+}
+
+/** 공 뽑기 연출에 쓸 공 번호 (지워진 곡은 빼고). 공이 둘 이상이고 뽑힌 곡이 있을 때만. */
+function drawView(songs: Song[], q: QuestionState): DrawView | null {
+  if (!q.draw) return null
+  const balls: number[] = []
+  let picked = -1
+  for (const id of q.draw.songIds) {
+    const song = songs.find((s) => s.id === id)
+    if (!song) continue
+    if (id === q.songId) picked = balls.length
+    balls.push(songNumber(songs, song))
+  }
+  return picked >= 0 && balls.length > 1 ? { balls, picked } : null
 }
 
 /**
@@ -57,6 +80,7 @@ export function useQuestionView(): { open: boolean; view: QuestionView | null } 
       clipSeconds: settings.clipSeconds,
       points: questionPoints(settings.pointsPerAnswer, q),
       winnerName,
+      draw: drawView(songs, q),
     }
   }, [q, songs, settings, teams])
 

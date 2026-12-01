@@ -60,6 +60,9 @@ export function cellPool(songs: Song[], usedSongIds: readonly Id[], genreId: Id,
   return songs.filter((s) => s.genreId === genreId && s.eraId === eraId && !used.has(s.id))
 }
 
+/** 공 뽑기 연출에 넣는 공의 최대 개수 (칸에 곡이 더 많으면 뽑힌 곡 + 랜덤으로 골라 넣는다) */
+export const DRAW_MAX_BALLS = 15
+
 /**
  * "랜덤 뽑기"를 하면 지금 곡을 어떻게 할지.
  * 들려줬거나 정답을 본 곡은 관객이 이미 들었으니 이번 게임에서 빼고(넘김),

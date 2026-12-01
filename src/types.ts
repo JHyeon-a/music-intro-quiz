@@ -55,6 +55,12 @@ export interface QuestionResult {
   points: number
 }
 
+/** 문제를 열 때 칸에 뽑을 곡이 여러 개면 보여 주는 공 뽑기 연출 */
+export interface DrawState {
+  /** 추첨기에 넣은 곡 (뽑힌 곡 포함). 공에는 정답표 번호가 붙는다. */
+  songIds: Id[]
+}
+
 /** 지금 열려 있는 문제 */
 export interface QuestionState {
   songId: Id
@@ -72,6 +78,11 @@ export interface QuestionState {
   result: QuestionResult | null
   /** 문제를 열 때마다 1씩 오르는 번호 (애니메이션 트리거용) */
   seq: number
+  /**
+   * 공 뽑기 연출 중이면 채워진다 (곡은 이미 정해져 있고, 화면에서 공이 나오는 모습만 보여 준다).
+   * 진행하는 창이 연출 시간이 지나거나 건너뛰면 지운다. 재생·정답 공개·정답 처리를 해도 지워진다.
+   */
+  draw?: DrawState | null
 }
 
 /** 점수가 바뀔 때마다 점수판 애니메이션을 띄우기 위한 이벤트 */
