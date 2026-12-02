@@ -241,6 +241,8 @@ export class YTController {
   private warmedVideoId: string | null = null
   /** 미리 넘기기를 중간에 그만둠: 다음 재생은 영상을 다시 불러온다 (광고 중에 옮긴 위치가 남지 않게) */
   private reloadNext = false
+  /** 이 플레이어에서 영상이 한 번이라도 재생됐는지 (prime 참고) */
+  private hasPlayed = false
 
   constructor(host: HTMLElement, opts: YTControllerOptions = {}) {
     this.opts = opts
@@ -347,6 +349,26 @@ export class YTController {
     if (!this.isWarming()) return
     this.abortPrep()
     this.emit()
+  }
+
+  /**
+   * 창이 보일 때 영상을 한 번 소리 없이 재생해 둔다 (게임 화면 창을 클릭한 순간에 부른다).
+   * 브라우저는 다른 창에 가려진(숨겨진) 창에서는 한 번도 영상을 재생한 적 없는 플레이어의 영상 불러오기를
+   * 창이 다시 보일 때까지 미룬다. 미리 한 번 재생해 두면 그 뒤로는 가려져 있어도 바로 불러와 재생한다.
+   * 이미 재생한 적이 있거나 미리 넘기는 중이면 아무것도 안 한다.
+   */
+  prime(videoId: string, start: number): void {
+    if (this.hasPlayed || this.isWarming()) return
+    void this.prepare(videoId, start)
+  }
+
+  /**
+   * 미리 넘기기 확인을 한 번 더 돌린다.
+   * 가려진 창은 브라우저가 타이머를 1초(오래 가려지면 1분)에 한 번으로 늦추므로,
+   * 진행자 창의 신호(메시지는 늦춰지지 않는다)를 받을 때마다 불러 준다.
+   */
+  poll(): void {
+    if (this.isWarming()) this.watchPrep()
   }
 
   /** 문제가 닫혔을 때: 미리 넘기기도 그만두고 멈춘다 */
@@ -553,7 +575,10 @@ export class YTController {
                 }
                 resolve()
               },
-              onStateChange: () => this.emit(),
+              onStateChange: (e: { data: number }) => {
+                if (e.data === YT_STATE.PLAYING) this.hasPlayed = true
+                this.emit()
+              },
               onError: (e: { data: number }) => {
                 this.error = e.data
                 this.clearClip()

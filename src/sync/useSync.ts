@@ -10,11 +10,12 @@ import { executeLocalPlayback, setRemotePlayback } from './playback'
  * - 라이브러리·게임 상태가 바뀔 때마다 게임 화면 창으로 보낸다
  * - 재생 명령을 게임 화면 창으로 보내도록 전환한다
  * - 게임 화면 창의 플레이어 상태를 받아서 재생바에 보여준다
- * 반환: 게임 화면 창이 연결됐는지, 첫 클릭(재생 허용)을 받았는지
+ * 반환: 게임 화면 창이 연결됐는지, 첫 클릭(재생 허용)을 받았는지, 그 창이 가려져 있는지
  */
-export function usePresenterSync(): { connected: boolean; armed: boolean } {
+export function usePresenterSync(): { connected: boolean; armed: boolean; hidden: boolean } {
   const [connected, setConnected] = useState(false)
   const [armed, setArmed] = useState(false)
+  const [hidden, setHidden] = useState(false)
 
   useEffect(() => {
     setRemotePlayback(true)
@@ -46,9 +47,11 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
         lastSeen = Date.now()
         setConnected(true)
         setArmed(msg.armed)
+        setHidden(!!msg.hidden)
       } else if (msg.type === 'bye' && msg.from === 'audience') {
         setConnected(false)
         setArmed(false)
+        setHidden(false)
         resetPlayerStatus()
       }
     })
@@ -57,6 +60,7 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
       if (lastSeen && Date.now() - lastSeen > 2000) {
         setConnected(false)
         setArmed(false)
+        setHidden(false)
       }
     }, 1000)
     // 상태가 안 바뀌어도 게임 화면 창이 끊김으로 보지 않게 가벼운 신호를 보낸다 (전체 상태는 바뀔 때만)
@@ -81,8 +85,11 @@ export function usePresenterSync(): { connected: boolean; armed: boolean } {
     }
   }, [])
 
-  return { connected, armed }
+  return { connected, armed, hidden }
 }
+
+/** 이 창이 다른 창에 가려졌거나 최소화됐거나 뒤쪽 탭인지 */
+const isPageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
 /**
  * 게임 화면 창(모니터/TV)에서 쓴다.
@@ -122,6 +129,9 @@ export function useAudienceSync(armed: boolean): { connected: boolean } {
         executeLocalPlayback(msg.cmd)
       } else if (msg.type === 'ping') {
         seen()
+        // 이 창이 가려지면 아래 타이머가 늦어지므로 신호에 바로 답해서 연결이 끊긴 것으로 보이지 않게 한다
+        // (플레이어 상태는 useGamePlayer가 같은 신호를 받아 이미 새로 고쳤다)
+        post({ type: 'status', status: usePlayerStatus.getState() })
       } else if (msg.type === 'bye' && msg.from === 'main') {
         lastSeen = 0
         lost()
@@ -152,9 +162,15 @@ export function useAudienceSync(armed: boolean): { connected: boolean } {
   }, [])
 
   useEffect(() => {
-    post({ type: 'audience', armed })
-    const t = window.setInterval(() => post({ type: 'audience', armed }), 1000)
-    return () => window.clearInterval(t)
+    const send = () => post({ type: 'audience', armed, hidden: isPageHidden() })
+    send()
+    const t = window.setInterval(send, 1000)
+    // 가려지거나 다시 보이면 바로 알린다
+    document.addEventListener('visibilitychange', send)
+    return () => {
+      window.clearInterval(t)
+      document.removeEventListener('visibilitychange', send)
+    }
   }, [armed])
 
   return { connected }

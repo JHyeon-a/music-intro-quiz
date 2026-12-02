@@ -14,8 +14,11 @@ export type SyncMessage =
   | { type: 'ping' }
   /** 게임 화면 → 진행자 창: 플레이어 상태 (재생바 표시용) */
   | { type: 'status'; status: PlayerStatus }
-  /** 게임 화면 → 진행자 창: 관객 화면 준비 여부 (첫 클릭을 받았는지) */
-  | { type: 'audience'; armed: boolean }
+  /**
+   * 게임 화면 → 진행자 창: 관객 화면 준비 여부 (첫 클릭을 받았는지),
+   * 그 창이 다른 창에 가려졌거나 최소화됐는지 (가려진 창은 브라우저가 재생을 미루거나 느리게 할 수 있다)
+   */
+  | { type: 'audience'; armed: boolean; hidden?: boolean }
   /** 창이 닫힐 때 */
   | { type: 'bye'; from: 'main' | 'audience' }
 

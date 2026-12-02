@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { NightSky } from '../../components/fx'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { useGame } from '../../store/game'
+import { executeLocalPlayback } from '../../sync/playback'
 import { useAudienceSync } from '../../sync/useSync'
 import { Board } from '../game/Board'
 import { Scoreboard } from '../game/Scoreboard'
@@ -58,6 +59,8 @@ export function AudienceScreen() {
     // 이 클릭이 브라우저의 소리 재생 허용 조건이기도 하다
     requestFullscreen()
     setArmed(true)
+    // 창이 보이는 지금 플레이어를 한 번 소리 없이 재생해 둔다 (나중에 이 창이 가려져도 소리가 나게)
+    executeLocalPlayback({ type: 'prime' })
   }
 
   return (

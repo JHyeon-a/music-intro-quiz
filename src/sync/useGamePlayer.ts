@@ -4,6 +4,7 @@ import { useGame } from '../store/game'
 import { useLibrary } from '../store/library'
 import { resetPlayerStatus, setPlayerStatus } from '../store/playerStatus'
 import type { Song } from '../types'
+import { onSyncMessage } from './channel'
 import { registerLocalPlayer, type PlaybackCommand } from './playback'
 
 /** 플레이어 스크립트를 못 불러왔을 때 같은 문제에서 다시 불러 보기까지 */
@@ -38,6 +39,12 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
 
     const execute = (cmd: PlaybackCommand) => {
       const song = currentSong()
+      if (cmd.type === 'prime') {
+        // 문제가 열려 있으면 미리 넘기기가 이미 영상을 틀고 있다. 아니면 곡 목록의 첫 곡으로 한 번 틀어 둔다.
+        const first = useLibrary.getState().songs[0]
+        if (!song && first) ctl.prime(first.videoId, first.start)
+        return
+      }
       if (!song) {
         ctl.stop()
         return
@@ -101,6 +108,12 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
     const unsubLib = useLibrary.subscribe(syncCue)
     const unsubCtl = ctl.subscribe(() => setPlayerStatus(ctl.status()))
     const timer = window.setInterval(() => setPlayerStatus(ctl.status()), 250)
+    // 게임 화면 창이 가려지면 위 타이머가 늦어지므로, 진행자 창의 신호(1초마다)를 받을 때마다도 상태를 확인한다
+    const unsubSync = onSyncMessage((msg) => {
+      if (msg.type !== 'ping') return
+      ctl.poll()
+      setPlayerStatus(ctl.status())
+    })
 
     return () => {
       disposed = true
@@ -109,6 +122,7 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
       unsubGame()
       unsubLib()
       unsubCtl()
+      unsubSync()
       window.clearInterval(timer)
       ctl.destroy()
       resetPlayerStatus()

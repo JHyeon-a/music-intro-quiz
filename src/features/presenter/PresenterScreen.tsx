@@ -31,7 +31,7 @@ const SYNC_SUPPORTED = isSyncSupported()
  * 이 창은 정답과 진행 버튼만 가진다. 플레이어(PlayerSlot)는 두지 않는다.
  */
 export function PresenterScreen() {
-  const { connected, armed } = usePresenterSync()
+  const { connected, armed, hidden } = usePresenterSync()
   const ready = connected && armed
   const hasQuestion = useGame((s) => s.current != null)
   const cellKey = useGame((s) => (s.current ? boardCellKey(s.current.genreId, s.current.eraId) : null))
@@ -39,9 +39,9 @@ export function PresenterScreen() {
 
   // 진행 버튼(QuestionControls)이 게임 화면 창 준비 여부를 알 수 있게
   useEffect(() => {
-    usePresenterConnection.setState({ connected, armed })
-  }, [connected, armed])
-  useEffect(() => () => usePresenterConnection.setState({ connected: false, armed: false }), [])
+    usePresenterConnection.setState({ connected, armed, hidden })
+  }, [connected, armed, hidden])
+  useEffect(() => () => usePresenterConnection.setState({ connected: false, armed: false, hidden: false }), [])
 
   useEffect(() => {
     const g = useGame.getState()
@@ -114,7 +114,7 @@ export function PresenterScreen() {
               <h1 className="font-pixel pixel-crisp text-2xl leading-tight text-cream">진행자 화면</h1>
             </div>
           </div>
-          {SYNC_SUPPORTED && <ConnectionPill connected={connected} armed={armed} />}
+          {SYNC_SUPPORTED && <ConnectionPill connected={connected} armed={armed} hidden={hidden} />}
           <TurnBanner editable />
 
           <div className="hidden xl:block">

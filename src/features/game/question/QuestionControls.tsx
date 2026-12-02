@@ -53,6 +53,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const result = useGame((s) => s.current?.result ?? null)
   const tvConnected = usePresenterConnection((s) => s.connected)
   const tvArmed = usePresenterConnection((s) => s.armed)
+  const tvHidden = usePresenterConnection((s) => s.hidden)
   const reduce = useReducedMotion()
   const rootRef = useRef<HTMLDivElement>(null)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -67,7 +68,12 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
    * 광고를 소리 없이 미리 넘기는 중 (useGamePlayer → YTController.prepare).
    * 이때 재생하면 광고 소리가 관객에게 나가므로 재생 버튼을 막는다. 진짜 곡이 확인되면 풀린다.
    */
-  const warming = ready && (prep === 'loading' || prep === 'ad')
+  const warming =
+    ready &&
+    (prep === 'loading' ||
+      prep === 'ad' ||
+      // 진행자 화면: 게임 화면 창이 새 곡의 상태를 보내오기 전 (지난 곡의 '준비 완료'가 잠깐 남아 있다)
+      (!!song && statusVideoId != null && statusVideoId !== song.videoId))
   const canPlay = open && !!song && tv === 'ok' && ready && error == null && !warming
   /** 공 뽑기 연출 중 (화면에 추첨기가 떠 있음) */
   const drawing = open && !!view?.draw
@@ -278,6 +284,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
       {/* 공 뽑기 건너뛰기: 한 화면 모드는 추첨기 그림 위, 진행자 화면은 이 줄 (그림이 TV에만 있으므로) */}
       {presenter && <PresenterStrip view={view} live={tv === 'ok'} drawing={drawing} onSkip={skipDraw} />}
+      {presenter && tv === 'ok' && tvHidden && <HiddenTvNote />}
 
       <ClipButtons view={view} big={presenter} canPlay={canPlay} onPlay={playClip} />
 
@@ -671,13 +678,16 @@ interface PresenterStripProps {
 function PresenterStrip({ view, live, drawing, onSkip }: PresenterStripProps) {
   const state = usePlayerStatus((s) => s.state)
   const prep = usePlayerStatus((s) => s.prep)
-  const playing = live && (state === 'playing' || state === 'buffering')
-  const warming = live && (prep === 'loading' || prep === 'ad')
+  const statusVideoId = usePlayerStatus((s) => s.videoId)
+  // 게임 화면 창이 아직 지난 곡의 상태를 보내오는 중이면 새 곡을 준비하는 중으로 본다
+  const otherVideo = !!view.song && statusVideoId != null && statusVideoId !== view.song.videoId
+  const playing = live && !otherVideo && (state === 'playing' || state === 'buffering')
+  const warming = live && (prep === 'loading' || prep === 'ad' || otherVideo)
   const chip = !live
     ? '게임 화면 대기'
     : playing
       ? '재생 중'
-      : prep === 'loading'
+      : prep === 'loading' || (otherVideo && prep !== 'ad')
         ? '곡 준비 중'
         : prep === 'ad'
           ? '광고 넘기는 중'
@@ -729,6 +739,23 @@ function Chip({ tone, children }: { tone: 'on' | 'wait' | 'off'; children: strin
       {tone === 'wait' && <span aria-hidden="true" className="size-2 shrink-0 animate-blink bg-gold-400" />}
       {children}
     </span>
+  )
+}
+
+/**
+ * 게임 화면 창이 다른 창에 가려졌거나 최소화됐을 때.
+ * 브라우저는 가려진 창을 절전 상태로 두어 영상 불러오기를 미루거나 타이머를 늦춘다 (사이트가 끌 수 없음).
+ * 재생 버튼은 막지 않는다 (보통은 그래도 재생된다).
+ */
+function HiddenTvNote() {
+  return (
+    <p
+      role="status"
+      className="px-frame px-frame-thin bg-night-800 px-3 py-2.5 text-sm leading-relaxed text-gold-300 [--px-c:var(--color-gold-400)]"
+    >
+      게임 화면 창이 다른 창에 가려져 있어요. 가려진 창은 브라우저가 소리를 늦게 내거나 막을 수 있어요.
+      게임 화면을 TV로 옮기거나, 한 화면이면 진행자 화면 옆에 나란히 띄워 주세요.
+    </p>
   )
 }
 

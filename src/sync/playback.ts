@@ -17,6 +17,8 @@ export type PlaybackCommand =
   | { type: 'pause' }
   /** 광고 미리 넘기기를 기다리지 않고 바로 재생할 수 있게 한다 (광고가 나오면 소리가 날 수 있다) */
   | { type: 'skipPrep' }
+  /** 게임 화면 창을 클릭했을 때 (그 창 안에서만): 창이 보이는 동안 플레이어를 한 번 소리 없이 재생해 둔다 */
+  | { type: 'prime' }
 
 type Executor = (cmd: PlaybackCommand) => void
 
