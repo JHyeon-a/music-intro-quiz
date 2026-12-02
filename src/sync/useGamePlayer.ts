@@ -17,7 +17,8 @@ const CUE_RETRY_MS = 3000
  * 계속 마운트돼 있어야 한다. 문제 창을 닫을 때 언마운트하지 말고 CSS로 숨길 것.
  * 그래야 다음 문제에서 플레이어를 새로 만들지 않고 바로 재생된다.
  *
- * - 문제가 열리면 그 곡을 미리 불러 둔다 (cue). 플레이어 스크립트를 못 불러오면 문제가 열려 있는 동안 다시 시도한다.
+ * - 문제가 열리면 그 곡을 소리 없이 미리 틀어 광고를 넘겨 둔다 (prepare). 진짜 곡이 나오면 시작 지점에 멈춰 둔다.
+ *   플레이어 스크립트를 못 불러오면 문제가 열려 있는 동안 다시 시도한다.
  * - 문제가 닫히면 멈춘다
  * - 재생 명령(sendPlayback)을 받아 실행한다
  * - 250ms마다 플레이어 상태를 usePlayerStatus에 넣는다
@@ -38,7 +39,7 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
     const execute = (cmd: PlaybackCommand) => {
       const song = currentSong()
       if (!song) {
-        ctl.pause()
+        ctl.stop()
         return
       }
       switch (cmd.type) {
@@ -60,6 +61,9 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
         case 'pause':
           ctl.pause()
           break
+        case 'skipPrep':
+          ctl.skipPrep()
+          break
       }
       setPlayerStatus(ctl.status())
     }
@@ -72,13 +76,13 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
       retryTimer = null
     }
     const cueSong = (song: Song) => {
-      void ctl.cue(song.videoId, song.start).then((ok) => {
+      void ctl.prepare(song.videoId, song.start).then((ok) => {
         if (ok || disposed || lastSongId !== song.id) return
         clearRetry()
         retryTimer = window.setTimeout(() => {
           retryTimer = null
           const cur = currentSong()
-          // 그사이 재생 버튼으로 이미 불러왔으면 건드리지 않는다 (cue가 N초 재생을 끊지 않게)
+          // 그사이 재생 버튼으로 이미 불러왔으면 건드리지 않는다 (미리 넘기기가 N초 재생을 끊지 않게)
           if (!disposed && cur && cur.id === lastSongId && !ctl.isReady()) cueSong(cur)
         }, CUE_RETRY_MS)
       })
@@ -90,7 +94,7 @@ export function useGamePlayer(hostRef: RefObject<HTMLElement | null>): void {
       lastSongId = id
       clearRetry()
       if (song) cueSong(song)
-      else ctl.pause()
+      else ctl.stop()
     }
     syncCue()
     const unsubGame = useGame.subscribe(syncCue)

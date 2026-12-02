@@ -16,6 +16,7 @@ export function setPlayerStatus(next: PlayerStatus): void {
     cur.error === next.error &&
     cur.ready === next.ready &&
     cur.clipEnd === next.clipEnd &&
+    cur.prep === next.prep &&
     cur.title === next.title &&
     Math.abs(cur.duration - next.duration) < 0.5 &&
     Math.abs(cur.time - next.time) < 0.05

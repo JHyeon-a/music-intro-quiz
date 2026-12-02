@@ -82,6 +82,8 @@ interface GameActions {
   /** 시작 지점으로 돌아가 멈춤 */
   toStart(): void
   stopPlayback(): void
+  /** 광고 미리 넘기기를 기다리지 않는다 (광고가 남아 있으면 재생할 때 소리가 날 수 있다) */
+  skipPrep(): void
   /** 지금 곡의 하이라이트를 튼다. 하이라이트를 넣지 않은 곡이면 false. */
   playHighlight(): boolean
 
@@ -416,6 +418,10 @@ export const useGame = create<GameStore>()(
 
         stopPlayback() {
           sendPlayback({ type: 'pause' })
+        },
+
+        skipPrep() {
+          if (get().current) sendPlayback({ type: 'skipPrep' })
         },
 
         playHighlight() {

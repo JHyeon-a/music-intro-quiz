@@ -75,6 +75,8 @@ interface YTPlayer {
   getPlayerState(): number
   getVideoData?(): { title?: string; author?: string; video_id?: string }
   setVolume?(volume: number): void
+  mute(): void
+  unMute(): void
   destroy(): void
 }
 
@@ -144,6 +146,13 @@ export const YT_STATE = {
 
 export type PlayState = 'idle' | 'playing' | 'paused' | 'buffering' | 'ended'
 
+/**
+ * 광고 미리 넘기기 (게임 플레이어의 prepare).
+ * idle: 안 함·그만둠, loading: 소리 없이 불러오는 중, ad: 오래 걸림 (광고를 소리 없이 흘려보내는 중일 가능성이 큼),
+ * ready: 진짜 곡이 나오는 걸 확인하고 시작 지점에 멈춰 둠
+ */
+export type PrepState = 'idle' | 'loading' | 'ad' | 'ready'
+
 export interface PlayerStatus {
   videoId: string | null
   time: number
@@ -155,6 +164,8 @@ export interface PlayerStatus {
   ready: boolean
   /** N초 재생 중이면 그 끝 시각, 아니면 null */
   clipEnd: number | null
+  /** 광고 미리 넘기기 단계 (loading·ad인 동안 진행 화면은 재생 버튼을 막는다) */
+  prep: PrepState
 }
 
 export const EMPTY_STATUS: PlayerStatus = {
@@ -166,7 +177,21 @@ export const EMPTY_STATUS: PlayerStatus = {
   title: '',
   ready: false,
   clipEnd: null,
+  prep: 'idle',
 }
+
+/** 미리 넘기는 동안 플레이어를 살펴보는 간격 */
+const PREP_TICK_MS = 100
+/** 불러온 직후에는 이전 영상의 상태가 잠깐 남아 있을 수 있어서 이만큼은 보지 않는다 */
+const PREP_SETTLE_MS = 300
+/** 진짜 곡인지 확인하려고 시작 지점에서 이만큼 앞으로 옮겨 본다 (광고 중에는 옮겨지지 않는다) */
+const PROBE_AHEAD = 4
+/** 두 번째 확인은 첫 위치에서 이만큼 뒤로 (광고의 재생 시간은 뒤로 가지 않으므로 우연히 맞은 걸 걸러 낸다) */
+const PROBE_BACK = 2.5
+/** 옮긴 위치에서 재생이 이어지는지 기다리는 시간. 넘으면 다시 옮겨 본다. */
+const PROBE_WAIT_MS = 2500
+/** 이만큼 지나도 확인이 안 되면 광고로 보고 진행 화면에 알린다 */
+const AD_HINT_MS = 6000
 
 export interface YTControllerOptions {
   /** 유튜브 기본 컨트롤 표시 (곡 등록 미리보기용). 게임에서는 숨긴다. */
@@ -178,6 +203,7 @@ export interface YTControllerOptions {
  * - host 안에 직접 만든 div를 iframe으로 바꾸므로 React가 관리하는 DOM과 충돌하지 않는다.
  * - 준비된 뒤에는 클릭 핸들러 안에서 바로(동기로) 재생해서 사파리 자동재생 차단을 피한다.
  * - N초 재생은 setTimeout 대신 실제 재생 위치를 보고 멈춘다 (버퍼링이 있어도 정확).
+ * - 게임에서는 문제가 열리면 prepare로 광고를 소리 없이 미리 넘겨 둔다.
  */
 export class YTController {
   private player: YTPlayer | null = null
@@ -192,6 +218,29 @@ export class YTController {
   private clipTimer: number | null = null
   private readonly listeners = new Set<() => void>()
   private readonly opts: YTControllerOptions
+
+  /* ---- 광고 미리 넘기기 (prepare) ---- */
+  private prep: PrepState = 'idle'
+  /** 미리 넘기기를 시작하거나 그만둘 때마다 오른다 (플레이어를 기다리는 사이 바뀌었는지 확인) */
+  private prepSeq = 0
+  private prepTimer: number | null = null
+  private prepVideoId: string | null = null
+  private prepStart = 0
+  private prepSince = 0
+  /** 0: 재생되기를 기다림, 1: 앞으로 옮겨 봄, 2: 뒤로 옮겨 봄 */
+  private probeStep = 0
+  private probeTarget = 0
+  private probeAt = 0
+  /** 옮긴 자리 근처에서 처음 본 재생 위치 (재생이 실제로 이어지는지 비교) */
+  private probeSeen: number | null = null
+  /** 미리 넘기는 동안 온 재생 명령 (끝나면 실행) */
+  private pending: (() => void) | null = null
+  /** 미리 넘기고 시작 지점에 멈춰 둔 뒤 아직 재생하지 않음 (새 문제처럼 '멈춤' 대신 'idle'로 알린다) */
+  private parked = false
+  /** 광고를 넘기고 진짜 곡을 확인한 영상 (같은 영상이면 다시 넘기지 않는다) */
+  private warmedVideoId: string | null = null
+  /** 미리 넘기기를 중간에 그만둠: 다음 재생은 영상을 다시 불러온다 (광고 중에 옮긴 위치가 남지 않게) */
+  private reloadNext = false
 
   constructor(host: HTMLElement, opts: YTControllerOptions = {}) {
     this.opts = opts
@@ -232,15 +281,95 @@ export class YTController {
     return true
   }
 
-  /** start부터 seconds초 재생하고 멈춘다. seconds가 0이면 계속 재생. */
-  playClip(videoId: string, start: number, seconds: number): void {
+  /**
+   * 광고 미리 넘기기: 영상을 소리 없이 시작 지점부터 재생해 둔다.
+   * 광고가 나오면 소리 없이 흘려보내고, 진짜 곡이 나오는 게 확인되면 시작 지점에 멈추고 소리를 다시 켠다.
+   * 그동안 온 재생 명령은 기다렸다가 끝나면 실행한다 (진행 화면은 status().prep을 보고 재생 버튼을 막는다).
+   *
+   * 광고인지는 직접 알 수 없어서, 재생 위치를 옮겨 보고 확인한다: 광고 중에는 위치가 옮겨지지 않는다.
+   * 앞으로 한 번, 뒤로 한 번 옮겨서 둘 다 그 자리에서 재생이 이어지면 진짜 곡으로 본다.
+   *
+   * 플레이어 스크립트를 못 불러오면 false로 끝난다 (status().error === YT_LOAD_ERROR). 다시 부르면 다시 시도한다.
+   */
+  async prepare(videoId: string, start: number): Promise<boolean> {
     this.clearVideoError()
     this.clearClip()
+    this.endPrep()
+    const seq = this.prepSeq
+    this.prep = 'loading'
+    this.prepVideoId = videoId
+    this.prepStart = start
+    this.parked = false
+    this.emit()
+    try {
+      await this.ensure(videoId, start)
+    } catch {
+      if (seq === this.prepSeq) {
+        this.endPrep()
+        this.emit()
+      }
+      return false
+    }
+    const p = this.player
+    if (this.destroyed || !p || seq !== this.prepSeq) return true
+    if (this.error != null) {
+      this.endPrep()
+      this.emit()
+      return true
+    }
+    if (this.warmedVideoId === videoId && this.videoId === videoId && !this.reloadNext) {
+      const st = p.getPlayerState()
+      if (st !== YT_STATE.CUED && st !== YT_STATE.UNSTARTED) {
+        // 광고를 이미 넘긴 영상 (같은 곡을 다시 뽑음 등): 시작 지점에 멈춰 두기만 한다
+        this.park(start)
+        this.prep = 'ready'
+        this.emit()
+        return true
+      }
+    }
+    p.mute()
+    this.videoId = videoId
+    this.reloadNext = false
+    this.warmedVideoId = null
+    p.loadVideoById({ videoId, startSeconds: start })
+    this.probeStep = 0
+    this.prepSince = Date.now()
+    this.prepTimer = window.setInterval(() => this.watchPrep(), PREP_TICK_MS)
+    this.emit()
+    return true
+  }
+
+  /**
+   * 미리 넘기기를 기다리지 않는다 (진행자가 "기다리지 않고 재생"을 누름).
+   * 광고 중일 수 있으니 멈추고 소리를 켜 두고, 다음 재생은 영상을 다시 불러온다.
+   */
+  skipPrep(): void {
+    if (!this.isWarming()) return
+    this.abortPrep()
+    this.emit()
+  }
+
+  /** 문제가 닫혔을 때: 미리 넘기기도 그만두고 멈춘다 */
+  stop(): void {
+    if (this.isWarming()) this.abortPrep()
+    else this.endPrep()
+    this.pause()
+  }
+
+  /** start부터 seconds초 재생하고 멈춘다. seconds가 0이면 계속 재생. */
+  playClip(videoId: string, start: number, seconds: number): void {
+    if (this.deferWhileWarming(videoId, () => this.playClip(videoId, start, seconds))) return
+    this.clearVideoError()
+    this.clearClip()
+    this.parked = false
     const go = () => {
       const p = this.player
-      if (this.destroyed || !p) return
-      if (this.videoId !== videoId) {
+      // 플레이어를 기다리는 사이 새 문제의 미리 넘기기가 시작됐으면 그쪽을 따른다
+      if (this.destroyed || !p || this.isWarming()) return
+      p.unMute()
+      if (this.videoId !== videoId || this.reloadNext) {
         this.videoId = videoId
+        this.reloadNext = false
         p.loadVideoById({ videoId, startSeconds: start })
       } else {
         p.seekTo(start, true)
@@ -264,13 +393,16 @@ export class YTController {
    * 재생할지 멈출지는 명령을 보내는 쪽(store/game.ts)이 한 번만 정하고, 여기서는 그대로 따른다.
    */
   resume(videoId: string, start: number): void {
+    if (this.deferWhileWarming(videoId, () => this.resume(videoId, start))) return
     this.clearClip()
     this.clearVideoError()
+    this.parked = false
     const p = this.player
-    if (!this.isReady() || !p || this.videoId !== videoId) {
+    if (!this.isReady() || !p || this.videoId !== videoId || this.reloadNext) {
       this.playClip(videoId, start, 0)
       return
     }
+    p.unMute()
     if (p.getPlayerState() === YT_STATE.ENDED) p.seekTo(start, true)
     p.playVideo()
     this.emit()
@@ -278,15 +410,23 @@ export class YTController {
 
   /** 해당 위치로 이동 (멈춰 있지 않으면 재생이 시작될 수 있다 — 유튜브 동작) */
   seek(time: number): void {
+    if (this.deferWhileWarming(null, () => this.seek(time))) return
     const p = this.player
     if (!this.isReady() || !p) return
     this.clearClip()
+    this.parked = false
+    p.unMute()
     p.seekTo(Math.max(0, time), true)
     this.emit()
   }
 
   /** 시작 지점으로 돌아가서 멈춘다 */
   toStart(start: number): void {
+    if (this.isWarming()) {
+      // 미리 넘기기가 끝나면 어차피 시작 지점에 멈춰 둔다
+      this.pending = null
+      return
+    }
     const p = this.player
     this.clearClip()
     if (!this.isReady() || !p) return
@@ -299,6 +439,11 @@ export class YTController {
   }
 
   pause(): void {
+    if (this.isWarming()) {
+      // 소리 없이 미리 넘기는 중이라 멈추지 않는다 (기다리던 재생 명령만 버린다)
+      this.pending = null
+      return
+    }
     this.clearClip()
     if (this.isReady()) this.player?.pauseVideo()
     this.emit()
@@ -307,7 +452,18 @@ export class YTController {
   status(): PlayerStatus {
     const p = this.player
     if (!this.isReady() || !p) {
-      return { ...EMPTY_STATUS, videoId: this.videoId, error: this.error }
+      return { ...EMPTY_STATUS, videoId: this.videoId, error: this.error, prep: this.prep }
+    }
+    if (this.isWarming()) {
+      // 소리 없이 틀어 둔 광고·곡은 진행 화면에 '재생 중'으로 보이지 않게 한다
+      return {
+        ...EMPTY_STATUS,
+        videoId: this.prepVideoId ?? this.videoId,
+        time: this.prepStart,
+        error: this.error,
+        ready: true,
+        prep: this.prep,
+      }
     }
     const raw = p.getPlayerState()
     const state: PlayState =
@@ -326,20 +482,24 @@ export class YTController {
     } catch {
       title = ''
     }
+    // 미리 넘기고 멈춰 둔 곡은 아직 안 들려준 새 문제와 같다 (멈추는 사이 잠깐 남는 위치·상태도 감춘다)
+    const parked = this.parked
     return {
       videoId: this.videoId,
-      time: p.getCurrentTime() || 0,
+      time: parked ? this.prepStart : p.getCurrentTime() || 0,
       duration: p.getDuration() || 0,
-      state,
+      state: parked ? 'idle' : state,
       error: this.error,
       title,
       ready: true,
       clipEnd: this.clipEnd,
+      prep: this.prep,
     }
   }
 
   destroy(): void {
     this.destroyed = true
+    this.endPrep()
     this.clearClip()
     this.listeners.clear()
     try {
@@ -385,12 +545,26 @@ export class YTController {
             events: {
               onReady: () => {
                 if (this.error === YT_LOAD_ERROR) this.error = null
+                // 유튜브가 지난번 음소거 상태를 기억해 둘 수 있어서 소리를 켠 채로 시작한다
+                try {
+                  this.player?.unMute()
+                } catch {
+                  /* 이미 사라진 플레이어 */
+                }
                 resolve()
               },
               onStateChange: () => this.emit(),
               onError: (e: { data: number }) => {
                 this.error = e.data
                 this.clearClip()
+                if (this.isWarming()) {
+                  this.endPrep()
+                  try {
+                    this.player?.unMute()
+                  } catch {
+                    /* 이미 사라진 플레이어 */
+                  }
+                }
                 this.emit()
               },
             },
@@ -442,6 +616,124 @@ export class YTController {
     this.clipTimer = null
     this.clipEnd = null
     this.clipArmed = false
+  }
+
+  /* ---------------- 광고 미리 넘기기 ---------------- */
+
+  private isWarming(): boolean {
+    return this.prep === 'loading' || this.prep === 'ad'
+  }
+
+  private setPrep(next: PrepState): void {
+    if (this.prep === next) return
+    this.prep = next
+    this.emit()
+  }
+
+  /** 미리 넘기기를 그만둔다 (소리·재생은 그대로). 기다리던 재생 명령도 버린다. */
+  private endPrep(): void {
+    this.prepSeq++
+    if (this.prepTimer != null) window.clearInterval(this.prepTimer)
+    this.prepTimer = null
+    this.pending = null
+    this.prep = 'idle'
+    this.prepVideoId = null
+  }
+
+  /** 미리 넘기는 도중에 그만둔다: 광고 중일 수 있으니 멈추고 소리를 켜 두고, 다음 재생은 다시 불러온다 */
+  private abortPrep(): void {
+    const start = this.prepStart
+    this.endPrep()
+    this.reloadNext = true
+    const p = this.player
+    if (!this.isReady() || !p) return
+    p.pauseVideo()
+    p.unMute()
+    // 다음 재생은 시작 지점부터 다시 불러오므로 그 자리에 멈춰 있는 것으로 알린다
+    this.parked = true
+    this.prepStart = start
+  }
+
+  /**
+   * 미리 넘기는 중이면 재생 명령을 끝날 때까지 미뤄 두고 true.
+   * 다른 영상을 재생하라는 명령이면 미리 넘기기를 그만두고 false (바로 실행).
+   */
+  private deferWhileWarming(videoId: string | null, run: () => void): boolean {
+    if (!this.isWarming()) return false
+    if (videoId != null && videoId !== this.prepVideoId) {
+      this.abortPrep()
+      return false
+    }
+    this.pending = run
+    return true
+  }
+
+  /** 시작 지점에 멈춰 두고 소리를 켠다 (명령은 차례대로 처리되므로 멈춘 뒤에 소리가 켜진다) */
+  private park(start: number): void {
+    const p = this.player
+    if (!p) return
+    p.pauseVideo()
+    p.seekTo(start, true)
+    p.unMute()
+    this.parked = true
+    this.prepStart = start
+  }
+
+  private watchPrep(): void {
+    const p = this.player
+    if (this.destroyed || !p || !this.isReady() || !this.isWarming()) return
+    const now = Date.now()
+    if (now - this.prepSince < PREP_SETTLE_MS) return
+    if (this.prep === 'loading' && now - this.prepSince > AD_HINT_MS) this.setPrep('ad')
+    const st = p.getPlayerState()
+    // 곡이 끝까지 갔으면 광고는 이미 지나갔다
+    if (st === YT_STATE.ENDED) {
+      this.finishPrep()
+      return
+    }
+    if (this.probeStep === 0) {
+      if (st === YT_STATE.PLAYING) {
+        const dur = p.getDuration() || 0
+        const ahead = this.prepStart + PROBE_AHEAD
+        this.probe(1, dur > 8 ? Math.min(ahead, dur - 3) : ahead)
+      }
+      return
+    }
+    const t = p.getCurrentTime() || 0
+    const near = st === YT_STATE.PLAYING && t >= this.probeTarget - 0.25 && t <= this.probeTarget + 2
+    if (near && this.probeSeen != null && t >= this.probeSeen + 0.15) {
+      // 옮긴 자리에서 재생이 이어진다: 처음이면 뒤로도 옮겨 보고, 두 번째면 진짜 곡
+      if (this.probeStep === 1) this.probe(2, Math.max(0, this.probeTarget - PROBE_BACK))
+      else this.finishPrep()
+      return
+    }
+    if (near && this.probeSeen == null) this.probeSeen = t
+    if (now - this.probeAt > PROBE_WAIT_MS) {
+      // 옮긴 자리에서 재생되지 않는다: 광고가 나오는 중일 가능성이 크다. 재생이 이어지면 다시 옮겨 본다.
+      if (st === YT_STATE.PLAYING) this.setPrep('ad')
+      this.probeStep = 0
+    }
+  }
+
+  private probe(step: 1 | 2, target: number): void {
+    this.probeStep = step
+    this.probeTarget = target
+    this.probeAt = Date.now()
+    this.probeSeen = null
+    this.player?.seekTo(target, true)
+  }
+
+  /** 진짜 곡이 나오는 걸 확인함: 시작 지점에 멈추고 소리를 켠 뒤, 기다리던 재생 명령을 실행한다 */
+  private finishPrep(): void {
+    const run = this.pending
+    const videoId = this.prepVideoId
+    const start = this.prepStart
+    this.endPrep()
+    this.warmedVideoId = videoId
+    this.park(start)
+    this.prep = 'ready'
+    this.emit()
+    run?.()
   }
 
   private emit(): void {

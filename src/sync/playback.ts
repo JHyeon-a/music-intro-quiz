@@ -15,6 +15,8 @@ export type PlaybackCommand =
   | { type: 'seek'; to: number }
   | { type: 'toStart' }
   | { type: 'pause' }
+  /** 광고 미리 넘기기를 기다리지 않고 바로 재생할 수 있게 한다 (광고가 나오면 소리가 날 수 있다) */
+  | { type: 'skipPrep' }
 
 type Executor = (cmd: PlaybackCommand) => void
 

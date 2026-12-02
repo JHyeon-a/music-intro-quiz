@@ -5,7 +5,7 @@ import type { Id } from '../../../types'
 import { Dialog, PixelButton } from '../../../components/ui'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
-import { YT_LOAD_ERROR, youTubeErrorMessage } from '../../../lib/youtube'
+import { YT_LOAD_ERROR, youTubeErrorMessage, type PrepState } from '../../../lib/youtube'
 import { useGame } from '../../../store/game'
 import { cellInfo, closeEffect, spendsCurrent } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
@@ -46,6 +46,7 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const ready = usePlayerStatus((s) => s.ready)
   const error = usePlayerStatus((s) => s.error)
   const statusVideoId = usePlayerStatus((s) => s.videoId)
+  const prep = usePlayerStatus((s) => s.prep)
   const teams = useLibrary((s) => s.teams)
   const songs = useLibrary((s) => s.songs)
   const usedSongIds = useGame((s) => s.usedSongIds)
@@ -62,7 +63,12 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
    */
   const tv: TvLink = !presenter ? 'ok' : !tvConnected ? 'off' : !tvArmed ? 'unarmed' : 'ok'
   const song = view?.song ?? null
-  const canPlay = open && !!song && tv === 'ok' && ready && error == null
+  /**
+   * 광고를 소리 없이 미리 넘기는 중 (useGamePlayer → YTController.prepare).
+   * 이때 재생하면 광고 소리가 관객에게 나가므로 재생 버튼을 막는다. 진짜 곡이 확인되면 풀린다.
+   */
+  const warming = ready && (prep === 'loading' || prep === 'ad')
+  const canPlay = open && !!song && tv === 'ok' && ready && error == null && !warming
   /** 공 뽑기 연출 중 (화면에 추첨기가 떠 있음) */
   const drawing = open && !!view?.draw
   const genreId = view?.q.genreId
@@ -84,6 +90,12 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
     else if (tv === 'off') toast('게임 화면 창과 연결되지 않았어요. 게임 화면을 열어 주세요.')
     else if (tv === 'unarmed') toast('게임 화면 창을 한 번 클릭해 주세요. 그래야 TV에서 소리가 나요.')
     else if (error != null) toast('이 영상은 재생할 수 없어요. 다른 곡을 뽑아 주세요.', 'error')
+    else if (warming)
+      toast(
+        prep === 'ad'
+          ? '광고를 소리 없이 넘기는 중이에요. 끝나면 바로 재생할 수 있어요.'
+          : '곡을 준비하는 중이에요. 잠시만 기다려 주세요.',
+      )
     else if (presenter) toast('게임 화면 창의 플레이어를 기다리고 있어요.')
     else toast('플레이어를 준비하고 있어요. 잠시만 기다려 주세요.')
   }
@@ -108,6 +120,12 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
 
   const toStart = () => {
     useGame.getState().toStart()
+  }
+
+  /** 광고가 길 때: 기다리지 않고 재생할 수 있게 */
+  const skipPrep = () => {
+    useGame.getState().skipPrep()
+    toast('바로 재생할 수 있어요. 광고가 남아 있으면 광고 소리가 먼저 나올 수 있어요.')
   }
 
   const reveal = () => {
@@ -267,7 +285,15 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
         <PlayerBar songStart={song?.start ?? 0} disabled={!canPlay} big={presenter} onToggle={togglePlay} />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-48">
-            <StatusLine presenter={presenter} tv={tv} missing={!song} error={error} ready={ready} />
+            <StatusLine
+              presenter={presenter}
+              tv={tv}
+              missing={!song}
+              error={error}
+              ready={ready}
+              prep={prep}
+              onSkipPrep={skipPrep}
+            />
           </div>
           <PixelButton size="sm" onClick={toStart} disabled={!canPlay} className="ml-auto">
             <ToStartIcon />
@@ -464,9 +490,11 @@ interface StatusLineProps {
   missing: boolean
   error: number | null
   ready: boolean
+  prep: PrepState
+  onSkipPrep(): void
 }
 
-function StatusLine({ presenter, tv, missing, error, ready }: StatusLineProps) {
+function StatusLine({ presenter, tv, missing, error, ready, prep, onSkipPrep }: StatusLineProps) {
   if (missing) {
     return (
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold text-cream">
@@ -489,6 +517,26 @@ function StatusLine({ presenter, tv, missing, error, ready }: StatusLineProps) {
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold leading-relaxed text-cream">
         {youTubeErrorMessage(error)} ‘랜덤 뽑기’로 다른 곡을 뽑아 보세요.
       </p>
+    )
+  }
+  if (ready && (prep === 'loading' || prep === 'ad')) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p
+          role="status"
+          aria-live="polite"
+          className={`flex items-center gap-2 leading-relaxed text-gold-300 ${presenter ? 'text-sm' : 'text-xs'}`}
+        >
+          <span aria-hidden="true" className="size-2 shrink-0 animate-blink bg-gold-400" />
+          {prep === 'ad' ? '광고를 소리 없이 넘기는 중이에요…' : '곡을 준비하는 중이에요…'}
+        </p>
+        {/* 광고가 길거나 확인이 안 될 때 진행자가 기다리지 않고 넘어갈 수 있게 */}
+        {prep === 'ad' && (
+          <PixelButton size="sm" onClick={onSkipPrep}>
+            기다리지 않고 재생
+          </PixelButton>
+        )}
+      </div>
     )
   }
   return (
@@ -622,7 +670,20 @@ interface PresenterStripProps {
 
 function PresenterStrip({ view, live, drawing, onSkip }: PresenterStripProps) {
   const state = usePlayerStatus((s) => s.state)
+  const prep = usePlayerStatus((s) => s.prep)
   const playing = live && (state === 'playing' || state === 'buffering')
+  const warming = live && (prep === 'loading' || prep === 'ad')
+  const chip = !live
+    ? '게임 화면 대기'
+    : playing
+      ? '재생 중'
+      : prep === 'loading'
+        ? '곡 준비 중'
+        : prep === 'ad'
+          ? '광고 넘기는 중'
+          : prep === 'ready' && state === 'idle'
+            ? '준비 완료'
+            : '멈춤'
   const result = view.q.result
   const none = result?.teamId === 'none'
 
@@ -652,19 +713,20 @@ function PresenterStrip({ view, live, drawing, onSkip }: PresenterStripProps) {
           </PixelButton>
         </div>
       ) : (
-        <Chip on={playing}>{!live ? '게임 화면 대기' : playing ? '재생 중' : '멈춤'}</Chip>
+        <Chip tone={playing ? 'on' : warming ? 'wait' : 'off'}>{chip}</Chip>
       )}
     </div>
   )
 }
 
-function Chip({ on, children }: { on: boolean; children: string }) {
+function Chip({ tone, children }: { tone: 'on' | 'wait' | 'off'; children: string }) {
   return (
     <span
-      className={`px-2.5 py-1.5 font-pixel pixel-crisp text-sm leading-none ${
-        on ? 'bg-pine-500 text-cream' : 'bg-night-700 text-mist-300'
+      className={`flex items-center gap-2 px-2.5 py-1.5 font-pixel pixel-crisp text-sm leading-none ${
+        tone === 'on' ? 'bg-pine-500 text-cream' : tone === 'wait' ? 'bg-night-700 text-gold-300' : 'bg-night-700 text-mist-300'
       }`}
     >
+      {tone === 'wait' && <span aria-hidden="true" className="size-2 shrink-0 animate-blink bg-gold-400" />}
       {children}
     </span>
   )
