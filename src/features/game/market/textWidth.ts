@@ -45,6 +45,11 @@ function ready(font: string): boolean {
   }
   return false
 }
+/** 글꼴이 준비됐는지 (아직이면 불러 두고, 도착하면 useFontVersion 구독자가 다시 그려진다) */
+export function fontReady(font: string): boolean {
+  return ready(font)
+}
+
 function measure(text: string, font: string): TextMetrics | null {
   ctx ??= document.createElement('canvas').getContext('2d')
   if (!ctx) return null

@@ -6,9 +6,10 @@ import { useGame } from '../../store/game'
 import { executeLocalPlayback } from '../../sync/playback'
 import { useAudienceSync } from '../../sync/useSync'
 import { WinnerOverlay } from '../game/WinnerOverlay'
-import { QuestionStage } from '../game/question/QuestionStage'
 import { MarketBoard } from '../game/market/MarketBoard'
+import { MarketQuestion } from '../game/market/MarketQuestion'
 import { MarketStage } from '../game/market/MarketStage'
+import { ART } from '../game/market/assets'
 import { useIdleCursor } from './useIdleCursor'
 
 /*
@@ -86,7 +87,7 @@ export function AudienceScreen() {
 }
 
 /**
- * 문제 화면 층. 플레이어(PlayerSlot)가 이 안에 있으므로 절대 언마운트하지 않고
+ * 문제 화면 층 (시안 Question-A 무대). 플레이어(PlayerSlot)가 이 안에 있으므로 절대 언마운트하지 않고
  * 문제가 없을 때는 투명하게 + visibility hidden으로 숨긴다.
  */
 function QuestionLayer({ open }: { open: boolean }) {
@@ -94,7 +95,7 @@ function QuestionLayer({ open }: { open: boolean }) {
   const duration = reduce ? 0 : 0.35
   return (
     <motion.div
-      className={`fixed inset-0 z-30 flex flex-col bg-night-950/92 ${open ? '' : 'pointer-events-none'}`}
+      className={`fixed inset-0 z-30 flex flex-col ${open ? '' : 'pointer-events-none'}`}
       initial={false}
       animate={
         open
@@ -111,7 +112,9 @@ function QuestionLayer({ open }: { open: boolean }) {
         animate={{ scale: open || reduce ? 1 : 0.96 }}
         transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 260, damping: 26 }}
       >
-        <QuestionStage variant="audience" />
+        <MarketStage className="min-h-0 flex-1" backdrop={ART.questionBg}>
+          <MarketQuestion />
+        </MarketStage>
       </motion.div>
     </motion.div>
   )

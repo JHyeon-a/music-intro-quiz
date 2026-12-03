@@ -30,6 +30,16 @@ import digitsGold from '../../../assets/market/digits-gold.png'
 import digitsBerry from '../../../assets/market/digits-berry.png'
 import digitsDim from '../../../assets/market/digits-dim.png'
 import digitsDimTurn from '../../../assets/market/digits-dimturn.png'
+import questionBg from '../../../assets/market/question-bg.png'
+import flight from '../../../assets/market/flight.png'
+import candy from '../../../assets/market/candy.png'
+import starSmall from '../../../assets/market/star-small.png'
+import ribbonCreamLeft from '../../../assets/market/ribbon-cream-left.png'
+import ribbonCreamMid from '../../../assets/market/ribbon-cream-mid.png'
+import ribbonCreamRight from '../../../assets/market/ribbon-cream-right.png'
+import ribbonBerryLeft from '../../../assets/market/ribbon-berry-left.png'
+import ribbonBerryMid from '../../../assets/market/ribbon-berry-mid.png'
+import ribbonBerryRight from '../../../assets/market/ribbon-berry-right.png'
 
 export const ART = {
   scene,
@@ -50,7 +60,29 @@ export const ART = {
   bannerMid,
   bannerRight,
   signInner,
+  /** 문제 화면: 큰 달 + 얼어붙은 호수 */
+  questionBg,
+  /** 썰매·순록·반짝이 꼬리 두 프레임을 가로로 붙인 그림 (FLIGHT) */
+  flight,
+  /** 사탕 막대 한 주기 8×8 */
+  candy,
+  starSmall,
 }
+
+/** 썰매 그림 한 프레임의 크기와 무대 위 자리 (시안과 같은 곳) */
+export const FLIGHT = { x: 49, y: 103, w: 391, h: 131 } as const
+
+/**
+ * 큰 리본(본판 높이 34px, 꼬리 16px) 조각. 조각 높이 40px, 맨 윗줄이 테두리라 본판은 조각의 y 1부터.
+ * 왼쪽 조각 23px = 꼬리 17px + 본판 6px, 오른쪽 조각 23px = 본판 6px + 꼬리 17px, 가운데는 3px 무늬 반복
+ * (본판 너비가 3의 배수여야 바느질 무늬가 이어진다).
+ */
+export const RIBBON_ART = {
+  cream: { left: ribbonCreamLeft, mid: ribbonCreamMid, right: ribbonCreamRight },
+  berry: { left: ribbonBerryLeft, mid: ribbonBerryMid, right: ribbonBerryRight },
+} as const
+export type RibbonKind = keyof typeof RIBBON_ART
+export const RIBBON = { cap: 23, tail: 17, body: 6, h: 40, bodyH: 34 } as const
 
 /**
  * 점수 숫자 띠 그림 (12px 굵은 글자를 Scale2x로 2배, 아래 1px 그림자 포함).

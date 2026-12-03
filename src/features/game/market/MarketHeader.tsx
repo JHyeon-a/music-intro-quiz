@@ -24,7 +24,7 @@ export function MarketHeader() {
   )
 }
 
-function TurnRibbon() {
+export function TurnRibbon() {
   const teams = useLibrary((s) => s.teams)
   const turnIndex = useGame((s) => s.turnIndex)
   const reduce = useReducedMotion()

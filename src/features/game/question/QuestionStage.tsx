@@ -1,6 +1,6 @@
-import { useEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { useRef, type CSSProperties, type RefObject } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { burstConfetti, PixelSnow } from '../../../components/fx'
+import { PixelSnow } from '../../../components/fx'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { youTubeErrorMessage } from '../../../lib/youtube'
 import { usePlayerStatus } from '../../../store/playerStatus'
@@ -12,6 +12,7 @@ import { pixelSteps } from './pixelEase'
 import { PlayingScene } from './scenes/PlayingScene'
 import { usePlayingScene } from './scenes/usePlayingScene'
 import { useQuestionView, type QuestionView } from './useQuestionView'
+import { useRevealConfetti } from './useRevealConfetti'
 
 export interface QuestionStageProps {
   /** single: 한 화면 모드 문제 창 안, audience: 게임 화면 창(TV) 전체 */
@@ -71,44 +72,6 @@ export function QuestionStage({ variant }: QuestionStageProps) {
       <AnswerArea view={view} audience={audience} />
     </div>
   )
-}
-
-/* ------------------------------------------------------------------ */
-/* 정답 공개 꽃가루                                                      */
-/* ------------------------------------------------------------------ */
-
-/** 문제마다(seq) 정답이 공개되는 순간 한 번만 꽃가루를 터뜨린다 (화면 효과라 관객 창에서도 괜찮다) */
-function useRevealConfetti(
-  open: boolean,
-  view: QuestionView | null,
-  boxRef: RefObject<HTMLDivElement | null>,
-  audience: boolean,
-) {
-  const reduce = useReducedMotion()
-  const seq = view?.q.seq ?? -1
-  const revealed = !!view?.q.revealed
-  // 처음 그릴 때 이미 공개된 문제(새로고침 등)는 다시 터뜨리지 않는다
-  const firedFor = useRef(revealed ? seq : -1)
-
-  useEffect(() => {
-    if (!open || !revealed || firedFor.current === seq) return
-    if (reduce) {
-      firedFor.current = seq
-      return
-    }
-    const t = window.setTimeout(() => {
-      firedFor.current = seq
-      const r = boxRef.current?.getBoundingClientRect()
-      const w = window.innerWidth || 1
-      const h = window.innerHeight || 1
-      burstConfetti({
-        x: r ? (r.left + r.width / 2) / w : 0.5,
-        y: r ? (r.top + r.height * 0.42) / h : 0.4,
-        power: audience ? 1.5 : 1,
-      })
-    }, 380)
-    return () => window.clearTimeout(t)
-  }, [open, revealed, seq, reduce, audience, boxRef])
 }
 
 /* ------------------------------------------------------------------ */
