@@ -45,6 +45,13 @@ export type ScoreVisibility = 'all' | 'leader' | 'hidden'
  */
 export type WinRule = 'target' | 'host'
 
+/**
+ * 모두가 보는 게임 화면의 모양 (한 화면 모드 · 게임 화면(TV) 창에 같이 쓴다).
+ * market: 크리스마스 마켓 그림 무대 (한 화면 모드는 아래 진행 매대로 진행),
+ * classic: 밤하늘 배경의 게임판·점수판 (한 화면 모드는 문제를 창으로 띄워 진행).
+ */
+export type ScreenStyle = 'market' | 'classic'
+
 export interface Settings {
   genres: Category[]
   eras: Category[]
@@ -60,6 +67,8 @@ export interface Settings {
   winRule: WinRule
   /** 모두가 보는 화면의 점수 공개 범위 (예전 저장 데이터에는 없어서 불러올 때 'all'로 채운다) */
   scoreVisibility: ScoreVisibility
+  /** 게임 화면 모양 (예전 저장 데이터에는 없어서 불러올 때 'market'으로 채운다) */
+  screenStyle: ScreenStyle
 }
 
 /** 저장·내보내기·클라우드 저장 단위 */

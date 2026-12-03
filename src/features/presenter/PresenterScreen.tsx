@@ -189,7 +189,7 @@ export function PresenterScreen() {
                 </p>
               )}
               <AnswerCard />
-              <QuestionControls />
+              <QuestionControls variant="presenter" />
             </>
           ) : (
             <NextTurnPanel />

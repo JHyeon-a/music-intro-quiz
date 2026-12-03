@@ -4,10 +4,11 @@ import { useGame } from '../../store/game'
 import { CategoryPanel } from './CategoryPanel'
 import { DangerPanel } from './DangerPanel'
 import { ScoringPanel } from './ScoringPanel'
+import { ScreenStylePanel } from './ScreenStylePanel'
 import { SoundPanel } from './SoundPanel'
 import { TeamsPanel } from './TeamsPanel'
 
-/** 설정 화면: 팀, 장르·연도, 점수 규칙, 효과음, 초기화 */
+/** 설정 화면: 팀, 장르·연도, 점수 규칙, 게임 화면 모양, 효과음, 초기화 */
 export function SettingsScreen() {
   const gameActive = useGame((s) => s.active)
 
@@ -22,6 +23,7 @@ export function SettingsScreen() {
         <div className="flex min-w-0 flex-col gap-8">
           <TeamsPanel />
           <ScoringPanel />
+          <ScreenStylePanel />
           <SoundPanel />
         </div>
         <div className="flex min-w-0 flex-col gap-8">

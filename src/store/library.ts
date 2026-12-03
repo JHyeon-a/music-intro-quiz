@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Category, Id, Library, ScoreVisibility, Song, Team, WinRule } from '../types'
+import type { Category, Id, Library, ScoreVisibility, ScreenStyle, Song, Team, WinRule } from '../types'
 import { uid } from '../lib/id'
 import {
   MAX_CATEGORIES,
@@ -11,6 +11,7 @@ import {
   normalizeClipSeconds,
   parseLibrary,
   scoreVisibility,
+  screenStyle,
   winRule,
 } from '../lib/libraryIO'
 import { appStorage } from './storage'
@@ -46,6 +47,7 @@ interface LibraryActions {
   setWinRule(rule: WinRule): void
   /** 모두가 보는 화면의 점수 공개 범위 */
   setScoreVisibility(visibility: ScoreVisibility): void
+  setScreenStyle(style: ScreenStyle): void
 
   /** 파일·클라우드에서 불러온 곡 세트로 통째로 바꾼다 */
   replaceLibrary(lib: Library): void
@@ -175,6 +177,11 @@ export const useLibrary = create<LibraryStore>()(
       setScoreVisibility(visibility) {
         const next = scoreVisibility(visibility)
         if (next && next !== get().settings.scoreVisibility) set((s) => ({ settings: { ...s.settings, scoreVisibility: next } }))
+      },
+
+      setScreenStyle(style) {
+        const next = screenStyle(style)
+        if (next && next !== get().settings.screenStyle) set((s) => ({ settings: { ...s.settings, screenStyle: next } }))
       },
 
       replaceLibrary(lib) {

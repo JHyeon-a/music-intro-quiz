@@ -1,4 +1,4 @@
-import type { Category, Library, ScoreVisibility, Song, Team, WinRule } from '../types'
+import type { Category, Library, ScoreVisibility, ScreenStyle, Song, Team, WinRule } from '../types'
 import { uid } from './id'
 import { parseYouTubeUrl } from './youtube'
 
@@ -36,6 +36,7 @@ export function clampPoints(v: number | null | undefined): number | null {
 
 const SCORE_VISIBILITY: readonly ScoreVisibility[] = ['all', 'leader', 'hidden']
 const WIN_RULES: readonly WinRule[] = ['target', 'host']
+const SCREEN_STYLES: readonly ScreenStyle[] = ['market', 'classic']
 
 /** 점수 공개 범위 (모르는 값이면 null) */
 export function scoreVisibility(v: unknown): ScoreVisibility | null {
@@ -45,6 +46,11 @@ export function scoreVisibility(v: unknown): ScoreVisibility | null {
 /** 우승 조건 (모르는 값이면 null) */
 export function winRule(v: unknown): WinRule | null {
   return WIN_RULES.find((x) => x === v) ?? null
+}
+
+/** 게임 화면 모양 (모르는 값이면 null) */
+export function screenStyle(v: unknown): ScreenStyle | null {
+  return SCREEN_STYLES.find((x) => x === v) ?? null
 }
 
 /** 재생 버튼 길이 목록을 정리: 0.1초 단위, 중복 제거, 짧은 순, 최대 6개 */
@@ -69,6 +75,7 @@ export function defaultLibrary(): Library {
       targetScore: DEFAULT_TARGET_SCORE,
       winRule: 'target',
       scoreVisibility: 'all',
+      screenStyle: 'market',
     },
     teams: [
       { id: uid(), name: '1팀' },
@@ -212,6 +219,7 @@ export function parseLibrary(input: unknown, { maxSongs = MAX_SONGS }: ParseLibr
       targetScore: Math.max(100, Math.round(num(s.targetScore) ?? DEFAULT_TARGET_SCORE)),
       winRule: winRule(s.winRule) ?? 'target',
       scoreVisibility: scoreVisibility(s.scoreVisibility) ?? 'all',
+      screenStyle: screenStyle(s.screenStyle) ?? 'market',
     },
     teams: teams(root.teams) ?? fallback.teams,
     songs: songs(root.songs, new Set(genres.map((g) => g.id)), new Set(eras.map((e) => e.id)), maxSongs),

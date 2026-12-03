@@ -12,13 +12,20 @@ import { CheckIcon, CloseIcon, DiceIcon, NoteIcon, SkipIcon, ToStartIcon } from 
 import { useQuestionActions, type TvLink } from './useQuestionActions'
 import type { QuestionView } from './useQuestionView'
 
+/** 문제 진행 버튼들 */
+export interface QuestionControlsProps {
+  /** single: 한 화면 모드 클래식 문제 창 안, presenter: 진행자 화면 */
+  variant: 'single' | 'presenter'
+}
+
 /**
- * 진행자 화면의 조작부: 공 뽑기 건너뛰기, 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 랜덤 뽑기, 닫기, 단축키.
+ * 조작부: 공 뽑기 건너뛰기, 재생 버튼, 재생바, 정답 공개, 맞힌 팀, 랜덤 뽑기, 닫기, 단축키.
  * 진행하는 창에서만 그리므로 효과음·타이머를 여기서 써도 된다 (동작은 useQuestionActions).
- * 한 화면 모드는 이 대신 진행 매대(SingleCounter)를 쓴다.
+ * 한 화면 모드의 마켓 모양은 이 대신 진행 매대(SingleCounter)를 쓴다.
  */
-export function QuestionControls() {
-  const a = useQuestionActions(true)
+export function QuestionControls({ variant }: QuestionControlsProps) {
+  const presenter = variant === 'presenter'
+  const a = useQuestionActions(presenter)
   const { open, view, tv, canPlay, drawing } = a
   const teams = useLibrary((s) => s.teams)
   const song = view?.song ?? null
@@ -47,23 +54,32 @@ export function QuestionControls() {
 
   /* ---------------- 그리기 ---------------- */
 
-  if (!open) return <PresenterEmpty />
+  if (presenter && !open) return <PresenterEmpty />
   if (!view) return null
 
   const q = view.q
 
   return (
-    <div ref={rootRef} className="@container flex min-w-0 flex-col gap-6">
-      <PresenterStrip view={view} live={tv === 'ok'} drawing={drawing} onSkip={skipDraw} />
-      {tv === 'ok' && a.tvHidden && <HiddenTvNote />}
+    <div ref={rootRef} className={`@container flex min-w-0 flex-col ${presenter ? 'gap-6' : 'gap-5'}`}>
+      {/* 공 뽑기 건너뛰기: 한 화면 모드는 추첨기 그림 위, 진행자 화면은 이 줄 (그림이 TV에만 있으므로) */}
+      {presenter && <PresenterStrip view={view} live={tv === 'ok'} drawing={drawing} onSkip={skipDraw} />}
+      {presenter && tv === 'ok' && a.tvHidden && <HiddenTvNote />}
 
-      <ClipButtons view={view} big canPlay={canPlay} onPlay={a.playClip} />
+      <ClipButtons view={view} big={presenter} canPlay={canPlay} onPlay={a.playClip} />
 
       <div className="flex flex-col gap-3">
-        <PlayerBar songStart={song?.start ?? 0} disabled={!canPlay} big onToggle={a.togglePlay} />
+        <PlayerBar songStart={song?.start ?? 0} disabled={!canPlay} big={presenter} onToggle={a.togglePlay} />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-48">
-            <StatusLine tv={tv} missing={!song} error={a.error} ready={a.ready} prep={a.prep} onSkipPrep={a.skipPrep} />
+            <StatusLine
+              presenter={presenter}
+              tv={tv}
+              missing={!song}
+              error={a.error}
+              ready={a.ready}
+              prep={a.prep}
+              onSkipPrep={a.skipPrep}
+            />
           </div>
           <PixelButton size="sm" onClick={a.toStart} disabled={!canPlay} className="ml-auto">
             <ToStartIcon />
@@ -72,30 +88,30 @@ export function QuestionControls() {
         </div>
       </div>
 
-      <PixelButton variant="gold" size="xl" onClick={a.reveal} disabled={q.revealed} className="w-full">
+      <PixelButton variant="gold" size={presenter ? 'xl' : 'lg'} onClick={a.reveal} disabled={q.revealed} className="w-full">
         {q.revealed ? '정답 공개됨' : '정답 공개'}
       </PixelButton>
 
       {q.result ? (
         <ResultPanel
           view={view}
-          big
+          big={presenter}
           showPoints={a.showPoints}
           onUndo={a.undo}
           onNext={a.next}
           onHighlight={a.hasHighlight ? a.replayHighlight : null}
         />
       ) : (
-        <AwardButtons view={view} big showPoints={a.showPoints} teams={teams} onAward={a.award} />
+        <AwardButtons view={view} big={presenter} showPoints={a.showPoints} teams={teams} onAward={a.award} />
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PixelButton size="md" onClick={a.reroll} disabled={!!q.result || drawing}>
+        <PixelButton size={presenter ? 'md' : 'sm'} onClick={a.reroll} disabled={!!q.result || drawing}>
           <DiceIcon />
           랜덤 뽑기
           <span className="font-sans text-xs font-medium text-mist-300">{a.rerollNote}</span>
         </PixelButton>
-        <PixelButton size="md" onClick={a.requestClose}>
+        <PixelButton size={presenter ? 'md' : 'sm'} onClick={a.requestClose}>
           <CloseIcon />
           닫기
         </PixelButton>
@@ -211,6 +227,7 @@ function ClipButtons({ view, big, canPlay, onPlay }: ClipButtonsProps) {
 /* ------------------------------------------------------------------ */
 
 interface StatusLineProps {
+  presenter: boolean
   tv: TvLink
   missing: boolean
   error: number | null
@@ -219,7 +236,7 @@ interface StatusLineProps {
   onSkipPrep(): void
 }
 
-function StatusLine({ tv, missing, error, ready, prep, onSkipPrep }: StatusLineProps) {
+function StatusLine({ presenter, tv, missing, error, ready, prep, onSkipPrep }: StatusLineProps) {
   if (missing) {
     return (
       <p role="alert" className="bg-berry-700 px-3 py-2 text-sm font-semibold text-cream">
@@ -250,7 +267,7 @@ function StatusLine({ tv, missing, error, ready, prep, onSkipPrep }: StatusLineP
         <p
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 text-sm leading-relaxed text-gold-300"
+          className={`flex items-center gap-2 leading-relaxed text-gold-300 ${presenter ? 'text-sm' : 'text-xs'}`}
         >
           <span aria-hidden="true" className="size-2 shrink-0 animate-blink bg-gold-400" />
           {prep === 'ad' ? '광고를 소리 없이 넘기는 중이에요…' : '곡을 준비하는 중이에요…'}
@@ -265,8 +282,12 @@ function StatusLine({ tv, missing, error, ready, prep, onSkipPrep }: StatusLineP
     )
   }
   return (
-    <p role="status" aria-live="polite" className="text-sm text-mist-300">
-      {!ready ? '게임 화면 창의 플레이어를 기다리고 있어요…' : ''}
+    <p role="status" aria-live="polite" className={`text-mist-300 ${presenter ? 'text-sm' : 'text-xs'}`}>
+      {!ready
+        ? presenter
+          ? '게임 화면 창의 플레이어를 기다리고 있어요…'
+          : '플레이어를 준비하고 있어요…'
+        : ''}
     </p>
   )
 }

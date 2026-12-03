@@ -1,14 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { PixelSnow } from '../../components/fx'
+import { NightSky, PixelSnow } from '../../components/fx'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { useGame } from '../../store/game'
+import { useLibrary } from '../../store/library'
 import { executeLocalPlayback } from '../../sync/playback'
 import { useAudienceSync } from '../../sync/useSync'
+import { Board } from '../game/Board'
+import { Scoreboard } from '../game/Scoreboard'
+import { TurnBanner } from '../game/TurnBanner'
 import { WinnerOverlay } from '../game/WinnerOverlay'
 import { MarketBoard } from '../game/market/MarketBoard'
 import { MarketStage } from '../game/market/MarketStage'
 import { QuestionLayer } from '../game/market/QuestionLayer'
+import { QuestionStage } from '../game/question/QuestionStage'
+import { GameTitle, TargetBadge } from '../game/screen/GameTitle'
 import { useIdleCursor } from './useIdleCursor'
 
 /*
@@ -37,13 +43,15 @@ function toggleFullscreen(): void {
 /**
  * 게임 화면 창 (?screen=audience, 모니터/TV).
  * 진행자 창의 상태를 받아 게임판·점수·문제를 크게 보여 주고, 이 창의 플레이어로 음악을 튼다.
- * 게임판은 시안 A-2 "별밤 크리스마스 마켓": 640×360 무대를 화면에 맞춰 통째로 키운다 (TV는 스크롤할 수 없으므로 h-dvh에 딱 맞춤).
+ * 모양은 설정(게임 화면 모양)을 따른다: 마켓(시안 A-2 무대) 또는 클래식(밤하늘 + 점수판·게임판).
+ * TV는 스크롤할 수 없으므로 어느 쪽이든 h-dvh에 딱 맞춘다.
  */
 export function AudienceScreen() {
   const [armed, setArmed] = useState(false)
   const { connected } = useAudienceSync(armed)
   const open = useGame((s) => s.current != null)
   const hideCursor = useIdleCursor(armed, 3000)
+  const classic = useLibrary((s) => s.settings.screenStyle === 'classic')
 
   useEffect(() => {
     const prev = document.title
@@ -68,20 +76,79 @@ export function AudienceScreen() {
       }`}
       onDoubleClick={armed ? toggleFullscreen : undefined}
     >
-      <MarketStage className="min-h-0 flex-1">
-        <MarketBoard interactive={false} />
-      </MarketStage>
-      {/* 내리는 눈은 무대 위에 (무대 그림은 불투명하다) */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-        <PixelSnow />
-      </div>
-
-      <QuestionLayer open={open} className="fixed inset-0" />
+      {classic ? (
+        <>
+          <ClassicBoard />
+          <ClassicQuestionLayer open={open} />
+        </>
+      ) : (
+        <>
+          <MarketStage className="min-h-0 flex-1">
+            <MarketBoard interactive={false} />
+          </MarketStage>
+          {/* 내리는 눈은 무대 위에 (무대 그림은 불투명하다) */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            <PixelSnow />
+          </div>
+          <QuestionLayer open={open} className="fixed inset-0" />
+        </>
+      )}
       <WinnerOverlay controls={false} />
 
       <AnimatePresence>{armed && !connected && <WaitingBadge key="waiting" />}</AnimatePresence>
       <AnimatePresence>{!armed && <ArmOverlay key="arm" connected={connected} onArm={arm} />}</AnimatePresence>
     </div>
+  )
+}
+
+/** 클래식 모양 게임판: 크기는 vh 기준, 게임판 줄이 남은 높이를 나눠 갖는다 */
+function ClassicBoard() {
+  return (
+    <>
+      <NightSky garland />
+      {/* 위쪽 여백: 전구 장식(h-7) 자리 */}
+      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1920px] flex-1 flex-col gap-[2.4vh] px-[3vw] pb-[3vh] pt-[max(2.25rem,4.5vh)]">
+        <header className="flex shrink-0 items-center justify-between gap-x-[3vw]">
+          <GameTitle size="lg" />
+          <TurnBanner size="lg" className="min-w-0" />
+          <TargetBadge size="lg" />
+        </header>
+        <Scoreboard layout="tv" className="shrink-0" />
+        <Board interactive={false} fill tv />
+      </div>
+    </>
+  )
+}
+
+/**
+ * 클래식 모양 문제 화면 층. 플레이어(PlayerSlot)가 이 안에 있으므로 절대 언마운트하지 않고
+ * 문제가 없을 때는 투명하게 + visibility hidden으로 숨긴다.
+ */
+function ClassicQuestionLayer({ open }: { open: boolean }) {
+  const reduce = useReducedMotion()
+  const duration = reduce ? 0 : 0.35
+  return (
+    <motion.div
+      className={`fixed inset-0 z-30 flex flex-col bg-night-950/92 ${open ? '' : 'pointer-events-none'}`}
+      initial={false}
+      animate={
+        open
+          ? { opacity: 1, visibility: 'visible' }
+          : { opacity: 0, transitionEnd: { visibility: 'hidden' } }
+      }
+      transition={{ duration, ease: 'easeOut' }}
+      aria-hidden={!open}
+      inert={!open}
+    >
+      <motion.div
+        className="relative flex min-h-0 w-full flex-1 flex-col"
+        initial={false}
+        animate={{ scale: open || reduce ? 1 : 0.96 }}
+        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 260, damping: 26 }}
+      >
+        <QuestionStage variant="audience" />
+      </motion.div>
+    </motion.div>
   )
 }
 
