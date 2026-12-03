@@ -4,6 +4,7 @@ import { PixelSprite, SPRITES } from '../../../components/pixel'
 import { PixelButton } from '../../../components/ui'
 import { useGame } from '../../../store/game'
 import { useLibrary } from '../../../store/library'
+import { toast } from '../../../store/ui'
 import { playSfx } from '../../../lib/sfx'
 import { progressSegments, signedPoints } from './format'
 import { useCountUp } from './useCountUp'
@@ -28,6 +29,9 @@ export interface TeamCardProps {
   team: Team
   score: number
   target: number
+  /** false면 점수와 목표까지 막대 대신 "???" (점수 비공개·1등만 공개) */
+  scoreShown: boolean
+  /** 1위 표시 (산타 모자 + 골드 테두리). 숨기는 설정이면 부모가 false로 넘긴다. */
   leader: boolean
   isTurn: boolean
   editable: boolean
@@ -117,7 +121,7 @@ function ScorePop({ pop, layout, onDone }: { pop: ScorePopItem; layout: TeamCard
 }
 
 /** 점수판의 팀 카드 한 장 */
-export function TeamCard({ team, score, target, leader, isTurn, editable, layout, pops, onPopDone }: TeamCardProps) {
+export function TeamCard({ team, score, target, scoreShown, leader, isTurn, editable, layout, pops, onPopDone }: TeamCardProps) {
   const reduce = useReducedMotion()
   /** ± 버튼 한 번에 바뀌는 점수 = 정답 하나의 점수 */
   const step = useLibrary((s) => s.settings.pointsPerAnswer)
@@ -130,6 +134,8 @@ export function TeamCard({ team, score, target, leader, isTurn, editable, layout
   const adjust = (delta: number) => {
     useGame.getState().adjustScore(team.id, delta)
     playSfx('select')
+    // 점수를 숨기는 중이면 숫자가 안 바뀌어 보이므로 반영됐다고 알려 준다
+    if (!scoreShown) toast(`${team.name} ${signedPoints(delta)}점 반영했어요`)
   }
 
   const name = (
@@ -142,7 +148,7 @@ export function TeamCard({ team, score, target, leader, isTurn, editable, layout
     <span className={`shrink-0 bg-berry-500 font-pixel pixel-crisp leading-none text-cream ${look.turn}`}>차례</span>
   )
 
-  const scoreLine = (
+  const scoreLine = scoreShown ? (
     <p className={`flex items-baseline gap-1 font-pixel pixel-crisp leading-none ${oneLine ? 'shrink-0' : ''}`}>
       <span
         aria-hidden="true"
@@ -154,6 +160,17 @@ export function TeamCard({ team, score, target, leader, isTurn, editable, layout
         점
       </span>
       <span className="sr-only-text">{score}점</span>
+    </p>
+  ) : (
+    <p className={`flex items-baseline font-pixel pixel-crisp leading-none ${oneLine ? 'shrink-0' : ''}`}>
+      <span
+        aria-hidden="true"
+        data-score-hidden=""
+        className={['font-bold', leader ? 'text-gold-300' : 'text-mist-400', look.score].join(' ')}
+      >
+        ???
+      </span>
+      <span className="sr-only-text">점수 비공개</span>
     </p>
   )
 
@@ -205,26 +222,29 @@ export function TeamCard({ team, score, target, leader, isTurn, editable, layout
         </>
       )}
 
-      <div
-        role="progressbar"
-        aria-label={`${team.name} 목표 점수까지`}
-        aria-valuemin={0}
-        aria-valuemax={target}
-        aria-valuenow={Math.max(0, Math.min(score, target))}
-        aria-valuetext={`${target}점 중 ${score}점`}
-        className={`flex ${oneLine ? '' : 'mt-auto'} ${look.bar}`}
-      >
-        {Array.from({ length: SEGMENTS }, (_, i) => (
-          <span
-            key={i}
-            className={[
-              'flex-1',
-              look.seg,
-              i < filled ? (leader ? 'bg-gold-400' : 'bg-mist-300') : 'bg-night-500',
-            ].join(' ')}
-          />
-        ))}
-      </div>
+      {/* 목표까지 막대도 점수를 알려 주므로 점수를 숨길 때는 같이 숨긴다 */}
+      {scoreShown && (
+        <div
+          role="progressbar"
+          aria-label={`${team.name} 목표 점수까지`}
+          aria-valuemin={0}
+          aria-valuemax={target}
+          aria-valuenow={Math.max(0, Math.min(score, target))}
+          aria-valuetext={`${target}점 중 ${score}점`}
+          className={`flex ${oneLine ? '' : 'mt-auto'} ${look.bar}`}
+        >
+          {Array.from({ length: SEGMENTS }, (_, i) => (
+            <span
+              key={i}
+              className={[
+                'flex-1',
+                look.seg,
+                i < filled ? (leader ? 'bg-gold-400' : 'bg-mist-300') : 'bg-night-500',
+              ].join(' ')}
+            />
+          ))}
+        </div>
+      )}
 
       {editable && (
         <div className="flex gap-2">

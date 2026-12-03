@@ -1,4 +1,4 @@
-import type { Category, Library, Song, Team } from '../types'
+import type { Category, Library, ScoreVisibility, Song, Team } from '../types'
 import { uid } from './id'
 import { parseYouTubeUrl } from './youtube'
 
@@ -34,6 +34,13 @@ export function clampPoints(v: number | null | undefined): number | null {
   return Math.min(MAX_POINTS, Math.max(MIN_POINTS, Math.round(v)))
 }
 
+const SCORE_VISIBILITY: readonly ScoreVisibility[] = ['all', 'leader', 'hidden']
+
+/** 점수 공개 범위 (모르는 값이면 null) */
+export function scoreVisibility(v: unknown): ScoreVisibility | null {
+  return SCORE_VISIBILITY.find((x) => x === v) ?? null
+}
+
 /** 재생 버튼 길이 목록을 정리: 0.1초 단위, 중복 제거, 짧은 순, 최대 6개 */
 export function normalizeClipSeconds(list: readonly number[]): number[] {
   const set = new Set<number>()
@@ -54,6 +61,7 @@ export function defaultLibrary(): Library {
       pointsPerAnswer: DEFAULT_POINTS,
       highlightSeconds: DEFAULT_HIGHLIGHT_SECONDS,
       targetScore: DEFAULT_TARGET_SCORE,
+      scoreVisibility: 'all',
     },
     teams: [
       { id: uid(), name: '1팀' },
@@ -195,6 +203,7 @@ export function parseLibrary(input: unknown, { maxSongs = MAX_SONGS }: ParseLibr
       pointsPerAnswer: clampPoints(num(s.pointsPerAnswer)) ?? DEFAULT_POINTS,
       highlightSeconds: clampHighlightSeconds(num(s.highlightSeconds)) ?? DEFAULT_HIGHLIGHT_SECONDS,
       targetScore: Math.max(100, Math.round(num(s.targetScore) ?? DEFAULT_TARGET_SCORE)),
+      scoreVisibility: scoreVisibility(s.scoreVisibility) ?? 'all',
     },
     teams: teams(root.teams) ?? fallback.teams,
     songs: songs(root.songs, new Set(genres.map((g) => g.id)), new Set(eras.map((e) => e.id)), maxSongs),

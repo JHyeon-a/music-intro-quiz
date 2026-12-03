@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { focusBoard } from '../board/boardFocus'
+import { useScoreVisibility } from '../useScoreVisibility'
 import { QuestionControls } from './QuestionControls'
 import { QuestionStage } from './QuestionStage'
 import { isOtherDialogOpen } from './useQuestionShortcuts'
@@ -34,6 +35,8 @@ function popOrigin(prev: HTMLElement | null, pointer: (Point & { t: number }) | 
  */
 export function QuestionModal() {
   const { open, view } = useQuestionView()
+  // 점수를 숨기는 중이면 화면 낭독기 이름에도 점수를 넣지 않는다
+  const showPoints = useScoreVisibility() === 'all'
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const lastPointer = useRef<(Point & { t: number }) | null>(null)
@@ -120,7 +123,7 @@ export function QuestionModal() {
     }
   }, [open])
 
-  const label = view ? `${view.category} 문제, 지금 맞히면 ${view.points}점` : '문제'
+  const label = view ? (showPoints ? `${view.category} 문제, 지금 맞히면 ${view.points}점` : `${view.category} 문제`) : '문제'
 
   return (
     <div

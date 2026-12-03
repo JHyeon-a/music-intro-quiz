@@ -13,6 +13,7 @@ import { usePlayerStatus } from '../../../store/playerStatus'
 import { toast } from '../../../store/ui'
 import { usePresenterConnection } from '../../presenter/connectionStore'
 import { undoLast } from '../screen/gameCommands'
+import { useScoreVisibility } from '../useScoreVisibility'
 import {
   DRAW_POP_MS,
   DRAW_TOTAL_MS,
@@ -55,6 +56,8 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
   const tvArmed = usePresenterConnection((s) => s.armed)
   const tvHidden = usePresenterConnection((s) => s.hidden)
   const reduce = useReducedMotion()
+  /** 한 화면 모드에서 점수를 숨기는 설정이면 "+100" 대신 "정답"만 (진행자 화면은 늘 보여 준다) */
+  const showPoints = useScoreVisibility() === 'all'
   const rootRef = useRef<HTMLDivElement>(null)
   const [confirmClose, setConfirmClose] = useState(false)
 
@@ -323,12 +326,13 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
         <ResultPanel
           view={view}
           big={presenter}
+          showPoints={showPoints}
           onUndo={undo}
           onNext={next}
           onHighlight={hasHighlight ? replayHighlight : null}
         />
       ) : (
-        <AwardButtons view={view} big={presenter} teams={teams} onAward={award} />
+        <AwardButtons view={view} big={presenter} showPoints={showPoints} teams={teams} onAward={award} />
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -350,7 +354,9 @@ export function QuestionControls({ variant }: QuestionControlsProps) {
         {q.result
           ? q.result.teamId === 'none'
             ? '아무도 못 맞혔어요.'
-            : `${view.winnerName} ${q.result.points}점 획득!`
+            : showPoints
+              ? `${view.winnerName} ${q.result.points}점 획득!`
+              : `${view.winnerName} 정답!`
           : ''}
       </p>
 
@@ -564,11 +570,13 @@ function StatusLine({ presenter, tv, missing, error, ready, prep, onSkipPrep }: 
 interface AwardButtonsProps {
   view: QuestionView
   big: boolean
+  /** 버튼에 받을 점수(+100)를 쓸지 */
+  showPoints: boolean
   teams: { id: Id; name: string }[]
   onAward(teamId: Id | 'none'): void
 }
 
-function AwardButtons({ view, big, teams, onAward }: AwardButtonsProps) {
+function AwardButtons({ view, big, showPoints, teams, onAward }: AwardButtonsProps) {
   // "아무도 못 맞힘"이 마지막 줄의 빈자리를 채우도록 (조작부 너비가 넓으면 3열)
   const n = teams.length
   const span2 = n % 2 === 0 ? 'col-span-2' : 'col-span-1'
@@ -584,11 +592,11 @@ function AwardButtons({ view, big, teams, onAward }: AwardButtonsProps) {
             size={big ? 'lg' : 'md'}
             onClick={() => onAward(team.id)}
             data-award-first={i === 0 ? '' : undefined}
-            aria-label={`${team.name} 정답, ${view.points}점`}
-            className="w-full min-w-0 justify-between"
+            aria-label={showPoints ? `${team.name} 정답, ${view.points}점` : `${team.name} 정답`}
+            className={`w-full min-w-0 ${showPoints ? 'justify-between' : ''}`}
           >
             <span className="min-w-0 truncate">{team.name}</span>
-            <span className="shrink-0 text-gold-300">+{view.points}</span>
+            {showPoints && <span className="shrink-0 text-gold-300">+{view.points}</span>}
           </PixelButton>
         ))}
         <PixelButton
@@ -606,6 +614,8 @@ function AwardButtons({ view, big, teams, onAward }: AwardButtonsProps) {
 interface ResultPanelProps {
   view: QuestionView
   big: boolean
+  /** 받은 점수를 쓸지 (아니면 "정답!") */
+  showPoints: boolean
   onUndo(): void
   onNext(): void
   /** 하이라이트를 넣어 둔 곡이면 (다시) 듣기 */
@@ -613,7 +623,7 @@ interface ResultPanelProps {
 }
 
 /** 결과: 저절로 넘어가지 않고 진행자가 '다음 문제'를 누를 때까지 그대로 둔다 */
-function ResultPanel({ view, big, onUndo, onNext, onHighlight }: ResultPanelProps) {
+function ResultPanel({ view, big, showPoints, onUndo, onNext, onHighlight }: ResultPanelProps) {
   const highlightSeconds = useLibrary((s) => s.settings.highlightSeconds)
   const result = view.q.result
   if (!result) return null
@@ -633,7 +643,7 @@ function ResultPanel({ view, big, onUndo, onNext, onHighlight }: ResultPanelProp
           ) : (
             <>
               <span className="break-keep text-cream">{view.winnerName}</span>{' '}
-              <span className="text-gold-400">+{result.points}점</span>
+              <span className="text-gold-400">{showPoints ? `+${result.points}점` : '정답!'}</span>
             </>
           )}
         </p>

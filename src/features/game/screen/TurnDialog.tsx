@@ -7,6 +7,7 @@ import { useLibrary } from '../../../store/library'
 import { toast } from '../../../store/ui'
 import { ICON_DOWN, ICON_UP } from '../../settings/icons'
 import { IconButton } from '../../settings/parts'
+import { useScoreVisibility } from '../useScoreVisibility'
 import { formatScore } from './gameText'
 
 export interface TurnDialogProps {
@@ -22,6 +23,8 @@ export function TurnDialog({ open, onClose }: TurnDialogProps) {
   const teams = useLibrary((s) => s.teams)
   const scores = useGame((s) => s.scores)
   const turnIndex = useGame((s) => s.turnIndex)
+  // 한 화면 모드에서 점수를 숨기는 중이면 이 창에도 점수를 쓰지 않는다
+  const showScores = useScoreVisibility() === 'all'
   const current = turnTeam(teams, turnIndex)
 
   const choose = (teamId: string, name: string) => {
@@ -83,9 +86,11 @@ export function TurnDialog({ open, onClose }: TurnDialogProps) {
               >
                 {isTurn && <PixelSprite sprite={SPRITES.rudolphHead} scale={2} fps={2} />}
                 <span className="min-w-0 flex-1 truncate font-pixel pixel-crisp text-lg text-cream">{team.name}</span>
-                <span className="shrink-0 font-pixel pixel-crisp text-sm text-mist-300">
-                  {formatScore(scoreOf(scores, team.id))}점
-                </span>
+                {showScores && (
+                  <span className="shrink-0 font-pixel pixel-crisp text-sm text-mist-300">
+                    {formatScore(scoreOf(scores, team.id))}점
+                  </span>
+                )}
                 {isTurn && (
                   <span className="shrink-0 bg-night-950/40 px-1.5 py-1 font-pixel pixel-crisp text-[11px] leading-none text-gold-300">
                     지금 차례

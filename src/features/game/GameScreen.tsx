@@ -9,6 +9,7 @@ import { useUi } from '../../store/ui'
 import { Board } from './Board'
 import { Scoreboard } from './Scoreboard'
 import { TurnBanner } from './TurnBanner'
+import { useScoreVisibility } from './useScoreVisibility'
 import { WinnerOverlay } from './WinnerOverlay'
 import { QuestionModal } from './question/QuestionModal'
 import { MenuButton, NewGameButton, UndoButton } from './screen/GameActions'
@@ -72,6 +73,8 @@ export function GameScreen() {
 function BoardHint({ allUsed }: { allUsed: boolean }) {
   const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
   const points = useLibrary((s) => s.settings.pointsPerAnswer)
+  // 점수를 숨기는 중이면 정답 점수도 쓰지 않는다
+  const showPoints = useScoreVisibility() === 'all'
   return (
     <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
       {allUsed ? (
@@ -82,12 +85,14 @@ function BoardHint({ allUsed }: { allUsed: boolean }) {
         <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-mist-300">
           <PixelSprite sprite={SPRITES.gift} scale={1} />
           <span>선물을 고르면 그 칸의 곡 중 하나가 랜덤으로 나와요</span>
-          <span className="whitespace-nowrap">
-            <span aria-hidden className="text-mist-400">
-              ·{' '}
+          {showPoints && (
+            <span className="whitespace-nowrap">
+              <span aria-hidden className="text-mist-400">
+                ·{' '}
+              </span>
+              정답 <span className="font-pixel pixel-crisp text-gold-300">{formatScore(points)}점</span>
             </span>
-            정답 <span className="font-pixel pixel-crisp text-gold-300">{formatScore(points)}점</span>
-          </span>
+          )}
           <span className="whitespace-nowrap">
             <span aria-hidden className="text-mist-400">
               ·{' '}

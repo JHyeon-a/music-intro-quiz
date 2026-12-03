@@ -1,7 +1,15 @@
 /**
  * 게임 화면들(한 화면·진행자·관객)이 같이 쓰는 문구 만들기.
  */
+import type { ScoreVisibility } from '../../../types'
 import type { UndoResult } from '../../../store/game'
+
+/** 점수 공개 범위 이름 (설정 요약) */
+export const SCORE_VISIBILITY_LABEL: Record<ScoreVisibility, string> = {
+  all: '모두 공개',
+  leader: '1등만 공개',
+  hidden: '비공개',
+}
 
 /** 1000 → "1,000" */
 export function formatScore(n: number): string {

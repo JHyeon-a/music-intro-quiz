@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import type { Id } from '../../types'
+import type { Id, Team } from '../../types'
 import { Fireworks, PixelSnow } from '../../components/fx'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
@@ -11,6 +11,7 @@ import { useUi } from '../../store/ui'
 import { playSfx } from '../../lib/sfx'
 import { FlyingSleigh } from './board/FlyingSleigh'
 import { TROPHY } from './board/trophy'
+import { useScoreVisibility } from './useScoreVisibility'
 
 /** 우승 화면 */
 export interface WinnerOverlayProps {
@@ -45,10 +46,18 @@ function tvNameSize(name: string): string {
   return 'text-[length:clamp(1.75rem,min(4.5vw,6vh),4rem)]'
 }
 
+interface RankRow {
+  team: Team
+  score: number
+  rank: number
+}
+
 function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean }) {
   const teams = useLibrary((s) => s.teams)
   const target = useLibrary((s) => s.settings.targetScore)
   const scores = useGame((s) => s.scores)
+  // 점수를 숨기던 화면은 끝나도 점수·순위 없이 우승 팀만 보여 준다 (진행자 화면은 늘 다 보여 준다)
+  const showScores = useScoreVisibility() === 'all'
   const reduce = useReducedMotion()
   const titleId = useId()
   const descId = useId()
@@ -59,7 +68,7 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
   const winnerName = winner?.name ?? '우승 팀'
   const winnerScore = scores[winnerId] ?? 0
 
-  const ranking = useMemo(
+  const ranking = useMemo<RankRow[]>(
     () =>
       [...teams]
         .sort((a, b) => (scores[b.id] ?? 0) - (scores[a.id] ?? 0) || (a.id === winnerId ? -1 : b.id === winnerId ? 1 : 0))
@@ -125,8 +134,6 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
   // 게임 화면(TV)은 스크롤할 수 없으므로 크기를 화면 높이(vh)에 맞춰 한 화면(1280×720~)에 넣는다.
   // 진행하는 창은 지금 크기 그대로 두고, 넘치면 안쪽에서 스크롤한다.
   const tv = !controls
-  const rankCols = !tv || ranking.length <= 4 ? 1 : ranking.length <= 8 ? 2 : 3
-  const rankText = tv ? 'text-[length:clamp(1rem,2.6vh,1.75rem)]' : 'text-lg'
 
   return (
     <motion.div
@@ -183,90 +190,11 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
                 tv ? 'mt-[1.6vh] text-[length:clamp(1.125rem,3.2vh,2.25rem)]' : 'mt-5 text-lg sm:text-2xl'
               }`}
             >
-              {winnerScore}점 · 목표 {target}점 달성!
+              {showScores ? `${winnerScore}점 · 목표 ${target}점 달성!` : '목표 점수 달성!'}
             </p>
           </motion.div>
 
-          <motion.section
-            aria-labelledby={`${titleId}-rank`}
-            className={`w-full bg-night-800 text-left px-frame px-frame-soft ${
-              tv ? `p-[2vh] ${RANK_WIDTH[rankCols]}` : 'max-w-md p-4 sm:p-5'
-            }`}
-            initial={reduce ? false : { y: 24, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.35, ease: 'easeOut', delay: reduce ? 0 : 0.45 }}
-          >
-            <h3
-              id={`${titleId}-rank`}
-              className={`font-pixel pixel-crisp text-gold-400 ${
-                tv ? 'mb-[1.2vh] text-[length:clamp(0.875rem,2vh,1.5rem)]' : 'mb-3 text-sm'
-              }`}
-            >
-              최종 순위
-            </h3>
-            <ol
-              // 여러 열이면 위에서 아래로 순위가 이어지게 (1~4위가 첫 열)
-              className={tv ? 'grid grid-flow-col gap-x-[1vw] gap-y-[0.6vh]' : 'flex flex-col gap-1.5'}
-              style={
-                tv
-                  ? {
-                      gridTemplateColumns: `repeat(${rankCols}, minmax(0, 1fr))`,
-                      gridTemplateRows: `repeat(${Math.ceil(ranking.length / rankCols)}, auto)`,
-                    }
-                  : undefined
-              }
-            >
-              {ranking.map(({ team, score, rank }) => {
-                const isWinner = team.id === winnerId
-                return (
-                  <li
-                    key={team.id}
-                    className={`flex min-w-0 items-center ${tv ? 'gap-[0.8vw] px-[1vw] py-[1vh] leading-none' : 'gap-3 px-3 py-2'} ${
-                      isWinner ? 'bg-night-600' : 'bg-night-700/60'
-                    }`}
-                  >
-                    <span
-                      className={`shrink-0 font-pixel pixel-crisp tabular-nums ${tv ? 'w-[1.6em]' : 'w-7'} ${rankText} ${
-                        isWinner ? 'text-gold-300' : 'text-mist-300'
-                      }`}
-                    >
-                      {rank}
-                      <span className="sr-only-text">위</span>
-                    </span>
-                    <span className={`flex min-w-0 flex-1 items-center ${tv ? 'gap-[0.5vw]' : 'gap-2'}`}>
-                      <span
-                        className={`truncate font-pixel pixel-crisp ${tv ? rankText : 'text-base'} ${
-                          isWinner ? 'text-cream' : 'text-mist-300'
-                        }`}
-                      >
-                        {team.name}
-                      </span>
-                      {isWinner && (
-                        <PixelSprite
-                          sprite={SPRITES.crown}
-                          scale={3}
-                          title="우승"
-                          className={tv ? 'h-[2vh] w-auto' : undefined}
-                        />
-                      )}
-                    </span>
-                    <span
-                      className={`shrink-0 font-pixel pixel-crisp tabular-nums ${rankText} ${
-                        isWinner ? 'text-gold-300' : 'text-cream'
-                      }`}
-                    >
-                      {score}
-                      <span
-                        className={`ml-0.5 text-mist-300 ${tv ? 'text-[length:clamp(0.75rem,1.6vh,1.125rem)]' : 'text-xs'}`}
-                      >
-                        점
-                      </span>
-                    </span>
-                  </li>
-                )
-              })}
-            </ol>
-          </motion.section>
+          {showScores && <RankingTable ranking={ranking} winnerIds={[winnerId]} tv={tv} />}
 
           {controls && (
             <motion.div
@@ -289,5 +217,96 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
         </div>
       </div>
     </motion.div>
+  )
+}
+
+/** 최종 순위 (점수 공개일 때만) */
+function RankingTable({ ranking, winnerIds, tv }: { ranking: RankRow[]; winnerIds: readonly Id[]; tv: boolean }) {
+  const reduce = useReducedMotion()
+  const labelId = useId()
+  const rankCols = !tv || ranking.length <= 4 ? 1 : ranking.length <= 8 ? 2 : 3
+  const rankText = tv ? 'text-[length:clamp(1rem,2.6vh,1.75rem)]' : 'text-lg'
+
+  return (
+    <motion.section
+      aria-labelledby={labelId}
+      className={`w-full bg-night-800 text-left px-frame px-frame-soft ${
+        tv ? `p-[2vh] ${RANK_WIDTH[rankCols]}` : 'max-w-md p-4 sm:p-5'
+      }`}
+      initial={reduce ? false : { y: 24, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ duration: 0.35, ease: 'easeOut', delay: reduce ? 0 : 0.45 }}
+    >
+      <h3
+        id={labelId}
+        className={`font-pixel pixel-crisp text-gold-400 ${
+          tv ? 'mb-[1.2vh] text-[length:clamp(0.875rem,2vh,1.5rem)]' : 'mb-3 text-sm'
+        }`}
+      >
+        최종 순위
+      </h3>
+      <ol
+        // 여러 열이면 위에서 아래로 순위가 이어지게 (1~4위가 첫 열)
+        className={tv ? 'grid grid-flow-col gap-x-[1vw] gap-y-[0.6vh]' : 'flex flex-col gap-1.5'}
+        style={
+          tv
+            ? {
+                gridTemplateColumns: `repeat(${rankCols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${Math.ceil(ranking.length / rankCols)}, auto)`,
+              }
+            : undefined
+        }
+      >
+        {ranking.map(({ team, score, rank }) => {
+          const isWinner = winnerIds.includes(team.id)
+          return (
+            <li
+              key={team.id}
+              className={`flex min-w-0 items-center ${tv ? 'gap-[0.8vw] px-[1vw] py-[1vh] leading-none' : 'gap-3 px-3 py-2'} ${
+                isWinner ? 'bg-night-600' : 'bg-night-700/60'
+              }`}
+            >
+              <span
+                className={`shrink-0 font-pixel pixel-crisp tabular-nums ${tv ? 'w-[1.6em]' : 'w-7'} ${rankText} ${
+                  isWinner ? 'text-gold-300' : 'text-mist-300'
+                }`}
+              >
+                {rank}
+                <span className="sr-only-text">위</span>
+              </span>
+              <span className={`flex min-w-0 flex-1 items-center ${tv ? 'gap-[0.5vw]' : 'gap-2'}`}>
+                <span
+                  className={`truncate font-pixel pixel-crisp ${tv ? rankText : 'text-base'} ${
+                    isWinner ? 'text-cream' : 'text-mist-300'
+                  }`}
+                >
+                  {team.name}
+                </span>
+                {isWinner && (
+                  <PixelSprite
+                    sprite={SPRITES.crown}
+                    scale={3}
+                    title="우승"
+                    className={tv ? 'h-[2vh] w-auto' : undefined}
+                  />
+                )}
+              </span>
+              <span
+                className={`shrink-0 font-pixel pixel-crisp tabular-nums ${rankText} ${
+                  isWinner ? 'text-gold-300' : 'text-cream'
+                }`}
+              >
+                {score}
+                <span
+                  className={`ml-0.5 text-mist-300 ${tv ? 'text-[length:clamp(0.75rem,1.6vh,1.125rem)]' : 'text-xs'}`}
+                >
+                  점
+                </span>
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </motion.section>
   )
 }

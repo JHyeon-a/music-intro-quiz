@@ -11,9 +11,23 @@ import {
   MIN_POINTS,
 } from '../../lib/libraryIO'
 import { useLibrary } from '../../store/library'
+import type { ScoreVisibility } from '../../types'
+import { ScoreVisibilityPicker } from '../game/ScoreVisibilityPicker'
+import { SCORE_VISIBILITY_LABEL } from '../game/screen/gameText'
 import { focusAfterRemoval, formatNumber, toNumber } from './helpers'
 import { ICON_MINUS, ICON_PLUS, ICON_X } from './icons'
 import { IconButton, InlineError, PanelNote } from './parts'
+
+/** 점수 공개 범위마다 무엇이 보이는지 */
+function visibilityHint(visibility: ScoreVisibility, points: number): string {
+  if (visibility === 'all') return '게임 화면에 팀 점수와 목표까지 막대가 보여요.'
+  const what =
+    visibility === 'leader' ? '게임 화면에서 점수는 숨기고 1등 팀에만 산타 모자를 씌워요.' : '게임 화면에서 점수와 1등을 모두 숨겨요.'
+  return (
+    `${what} 맞히면 "+${formatNumber(points)}점" 대신 "정답!"으로 나오고, 우승 화면에도 점수 없이 우승 팀만 나와요.` +
+    ' 진행자 화면 모드면 진행자 화면에는 늘 점수가 보이고, 한 화면 모드면 진행자도 같이 못 봐요.'
+  )
+}
 
 const MIN_ROWS = 1
 const MIN_TARGET = 100
@@ -63,6 +77,7 @@ export function ScoringPanel() {
   const points = useLibrary((s) => s.settings.pointsPerAnswer)
   const highlightSeconds = useLibrary((s) => s.settings.highlightSeconds)
   const target = useLibrary((s) => s.settings.targetScore)
+  const visibility = useLibrary((s) => s.settings.scoreVisibility)
 
   /* ---------- 재생 버튼: 입력 중에는 로컬 초안, 칸을 떠날 때 저장 ---------- */
   const [draft, setDraft] = useState<DraftRow[]>(() => toDraft(clipSeconds))
@@ -288,6 +303,17 @@ export function ScoringPanel() {
         />
       </div>
 
+      {/* 점수 공개 */}
+      <div className="mt-7">
+        <p id={`${baseId}-visibility`} className="mb-1.5 text-sm font-semibold text-mist-300">
+          점수 공개
+        </p>
+        <ScoreVisibilityPicker labelledBy={`${baseId}-visibility`} describedBy={`${baseId}-visibility-hint`} />
+        <p id={`${baseId}-visibility-hint`} className="mt-2 text-sm leading-relaxed text-mist-300">
+          {visibilityHint(visibility, points)}
+        </p>
+      </div>
+
       <div className="px-frame px-frame-thin px-frame-mist mt-7 bg-night-900 p-4">
         <p className="mb-2.5 text-sm font-semibold text-mist-300">지금 규칙</p>
         <ul className="flex flex-col gap-2 text-base">
@@ -310,6 +336,10 @@ export function ScoringPanel() {
             <span className="text-mist-300">우승</span>
             <span className="font-pixel pixel-crisp text-gold-400">{formatNumber(target)}점</span>
             {answersToWin > 0 && <span className="text-sm text-mist-300">(정답 {formatNumber(answersToWin)}번)</span>}
+          </li>
+          <li className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-mist-300">점수</span>
+            <span className="font-pixel pixel-crisp text-cream">{SCORE_VISIBILITY_LABEL[visibility]}</span>
           </li>
         </ul>
       </div>

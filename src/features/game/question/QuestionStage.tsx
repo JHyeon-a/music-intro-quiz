@@ -4,6 +4,7 @@ import { burstConfetti, PixelSnow } from '../../../components/fx'
 import { PixelSprite, SPRITES, WRAP_COLORS } from '../../../components/pixel'
 import { youTubeErrorMessage } from '../../../lib/youtube'
 import { usePlayerStatus } from '../../../store/playerStatus'
+import { useScoreVisibility } from '../useScoreVisibility'
 import { skipDraw } from './draw'
 import { LotteryDraw } from './LotteryDraw'
 import { PlayerSlot } from './PlayerSlot'
@@ -37,6 +38,8 @@ export function QuestionStage({ variant }: QuestionStageProps) {
   const { open, view } = useQuestionView()
   const audience = variant === 'audience'
   const boxRef = useRef<HTMLDivElement>(null)
+  // 점수를 숨기는 설정이면 "맞히면 100점"·"+100점" 대신 맞힌 팀만 알린다
+  const showPoints = useScoreVisibility() === 'all'
   useRevealConfetti(open, view, boxRef, audience)
 
   return (
@@ -50,19 +53,20 @@ export function QuestionStage({ variant }: QuestionStageProps) {
       ].join(' ')}
       aria-hidden={open ? undefined : true}
     >
-      <StageHeader view={view} audience={audience} />
+      <StageHeader view={view} audience={audience} showPoints={showPoints} />
       {audience ? (
         <div className="relative grid min-h-0 flex-1 place-items-center [container-type:size]">
           <VideoBox
             view={view}
             open={open}
             audience
+            showPoints={showPoints}
             boxRef={boxRef}
             style={{ width: 'min(calc(100cqw - 8px), calc((100cqh - 8px) * 16 / 9))' }}
           />
         </div>
       ) : (
-        <VideoBox view={view} open={open} audience={false} boxRef={boxRef} />
+        <VideoBox view={view} open={open} audience={false} showPoints={showPoints} boxRef={boxRef} />
       )}
       <AnswerArea view={view} audience={audience} />
     </div>
@@ -111,7 +115,7 @@ function useRevealConfetti(
 /* 머리줄: 칸 이름 + 점수                                                 */
 /* ------------------------------------------------------------------ */
 
-function StageHeader({ view, audience }: { view: QuestionView | null; audience: boolean }) {
+function StageHeader({ view, audience, showPoints }: { view: QuestionView | null; audience: boolean; showPoints: boolean }) {
   return (
     <div className={`flex items-end justify-between ${audience ? 'gap-[3vw]' : 'gap-4'}`}>
       <div className="min-w-0">
@@ -138,7 +142,7 @@ function StageHeader({ view, audience }: { view: QuestionView | null; audience: 
         </p>
         {audience && view && <ClipLadder view={view} />}
       </div>
-      <PointsBlock view={view} audience={audience} />
+      {showPoints && <PointsBlock view={view} audience={audience} />}
     </div>
   )
 }
@@ -203,11 +207,13 @@ interface VideoBoxProps {
   view: QuestionView | null
   open: boolean
   audience: boolean
+  /** 결과에 받은 점수를 쓸지 (점수를 숨기는 설정이면 "정답!"만) */
+  showPoints: boolean
   boxRef: RefObject<HTMLDivElement | null>
   style?: CSSProperties
 }
 
-function VideoBox({ view, open, audience, boxRef, style }: VideoBoxProps) {
+function VideoBox({ view, open, audience, showPoints, boxRef, style }: VideoBoxProps) {
   const error = usePlayerStatus((s) => s.error)
   const statusVideoId = usePlayerStatus((s) => s.videoId)
   const playState = usePlayerStatus((s) => s.state)
@@ -261,7 +267,7 @@ function VideoBox({ view, open, audience, boxRef, style }: VideoBoxProps) {
         </p>
       )}
 
-      <ResultBanner view={view} open={open} />
+      <ResultBanner view={view} open={open} showPoints={showPoints} />
     </div>
   )
 }
@@ -361,8 +367,8 @@ function GiftCover({ revealed, playing, seed, audience, errorMsg, missing }: Gif
   )
 }
 
-/** "1팀 +100점!" / "아무도 못 맞혔어요" */
-function ResultBanner({ view, open }: { view: QuestionView | null; open: boolean }) {
+/** "1팀 +100점!" (점수를 숨기면 "1팀 정답!") / "아무도 못 맞혔어요" */
+function ResultBanner({ view, open, showPoints }: { view: QuestionView | null; open: boolean; showPoints: boolean }) {
   const reduce = useReducedMotion()
   const result = open ? (view?.q.result ?? null) : null
 
@@ -379,7 +385,8 @@ function ResultBanner({ view, open }: { view: QuestionView | null; open: boolean
         >
           {result.teamId !== 'none' ? (
             <p className="px-frame px-frame-thick max-w-full truncate bg-berry-500 px-[3cqw] py-[1.6cqw] font-pixel pixel-crisp text-[max(1.25rem,4.4cqw)] leading-none text-cream [--px-c:var(--color-gold-400)]">
-              {view.winnerName} <span className="text-gold-300">+{result.points}점!</span>
+              {view.winnerName}{' '}
+              <span className="text-gold-300">{showPoints ? `+${result.points}점!` : '정답!'}</span>
             </p>
           ) : (
             <p className="px-frame px-frame-mist flex max-w-full items-center gap-[1.6cqw] bg-night-700 px-[3cqw] py-[1.2cqw] font-pixel pixel-crisp text-[max(1.125rem,3.6cqw)] leading-none text-cream">

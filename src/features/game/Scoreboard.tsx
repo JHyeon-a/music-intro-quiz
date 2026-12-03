@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import type { Id } from '../../types'
 import { useGame } from '../../store/game'
 import { leaderIds, turnTeam } from '../../store/gameLogic'
 import { useLibrary } from '../../store/library'
 import { signedPoints } from './board/format'
 import { TeamCard, type ScorePopItem, type TeamCardLayout } from './board/TeamCard'
+import { useScoreVisibility } from './useScoreVisibility'
 
 export interface ScoreboardProps {
   /** ±100 수동 조정 버튼 표시 (진행하는 창에서만) */
@@ -28,7 +30,10 @@ const LIST: Record<TeamCardLayout, { list: string; min: string }> = {
 /**
  * 팀 점수판. 점수가 바뀌면 숫자가 세어 올라가고 "+300" 팝업이 뜬다.
  * 1위 팀(점수 0 초과)은 산타 모자 + 골드 테두리, 칸을 고를 팀은 "차례" 표시.
+ * 점수 공개 범위(useScoreVisibility)가 '1등만'이면 점수 대신 1위 표시만, '비공개'면 둘 다 숨긴다.
  */
+
+const NO_LEADERS: ReadonlySet<Id> = new Set()
 
 export function Scoreboard({ editable = false, layout = 'card', className = '' }: ScoreboardProps) {
   const teams = useLibrary((s) => s.teams)
@@ -38,29 +43,36 @@ export function Scoreboard({ editable = false, layout = 'card', className = '' }
   const eventNonce = useGame((s) => s.lastScoreEvent?.nonce ?? null)
   const eventTeamId = useGame((s) => s.lastScoreEvent?.teamId ?? null)
   const eventDelta = useGame((s) => s.lastScoreEvent?.delta ?? 0)
+  const visibility = useScoreVisibility()
+  const showScores = visibility === 'all'
 
-  const leaders = useMemo(() => leaderIds(teams, scores), [teams, scores])
+  const leaders = useMemo(
+    () => (visibility === 'hidden' ? NO_LEADERS : leaderIds(teams, scores)),
+    [visibility, teams, scores],
+  )
   const turnId = turnTeam(teams, turnIndex)?.id ?? null
 
-  /* 새 점수 이벤트만 팝업으로 띄운다 (마운트 때 이미 있던 이벤트는 다시 안 띄움) */
-  const seenNonce = useRef(eventNonce)
+  /*
+   * 새 점수 이벤트만 팝업으로 띄운다 (마운트 때 이미 있던 이벤트는 다시 안 띄움. 새 게임이면 번호가 비었다가 1부터 다시).
+   * 점수를 숨기는 동안 생긴 이벤트는 띄우지 않고, 공개 범위가 바뀌면 떠 있던 팝업도 지운다.
+   */
   const [pops, setPops] = useState<ScorePopItem[]>([])
-  useEffect(() => {
-    if (eventNonce == null) {
-      // 새 게임: 번호가 1부터 다시 시작하므로 기억을 비운다
-      seenNonce.current = null
-      return
+  const [seen, setSeen] = useState({ nonce: eventNonce, show: showScores })
+  if (seen.nonce !== eventNonce || seen.show !== showScores) {
+    // 그리는 중에 고치는 값이라 두 번 불려도 결과가 같게 (updater 대신 지금 값으로 계산)
+    setSeen({ nonce: eventNonce, show: showScores })
+    if (seen.show !== showScores) setPops([])
+    else if (eventNonce != null && eventTeamId != null && showScores && !pops.some((p) => p.id === eventNonce)) {
+      setPops([...pops.slice(-3), { id: eventNonce, teamId: eventTeamId, delta: eventDelta }])
     }
-    if (eventTeamId == null || eventNonce === seenNonce.current) return
-    seenNonce.current = eventNonce
-    setPops((list) => [...list.slice(-3), { id: eventNonce, teamId: eventTeamId, delta: eventDelta }])
-  }, [eventNonce, eventTeamId, eventDelta])
+  }
 
   const removePop = useCallback((id: number) => {
     setPops((list) => list.filter((p) => p.id !== id))
   }, [])
 
-  const latest = pops[pops.length - 1]
+  const shownPops = showScores ? pops : []
+  const latest = shownPops[shownPops.length - 1]
   const latestTeam = latest ? teams.find((t) => t.id === latest.teamId) : undefined
   const announcement = latest && latestTeam ? `${latestTeam.name} ${signedPoints(latest.delta)}점` : ''
 
@@ -86,11 +98,12 @@ export function Scoreboard({ editable = false, layout = 'card', className = '' }
               team={team}
               score={scores[team.id] ?? 0}
               target={target}
+              scoreShown={showScores}
               leader={leaders.has(team.id)}
               isTurn={team.id === turnId}
               editable={editable}
               layout={layout}
-              pops={pops.filter((p) => p.teamId === team.id)}
+              pops={shownPops.filter((p) => p.teamId === team.id)}
               onPopDone={removePop}
             />
           </li>

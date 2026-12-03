@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Category, Id, Library, Song, Team } from '../types'
+import type { Category, Id, Library, ScoreVisibility, Song, Team } from '../types'
 import { uid } from '../lib/id'
 import {
   MAX_CATEGORIES,
@@ -10,6 +10,7 @@ import {
   defaultLibrary,
   normalizeClipSeconds,
   parseLibrary,
+  scoreVisibility,
 } from '../lib/libraryIO'
 import { appStorage } from './storage'
 
@@ -40,6 +41,8 @@ interface LibraryActions {
   /** 맞혔을 때 하이라이트를 틀어 주는 길이(초) */
   setHighlightSeconds(seconds: number): void
   setTargetScore(score: number): void
+  /** 모두가 보는 화면의 점수 공개 범위 */
+  setScoreVisibility(visibility: ScoreVisibility): void
 
   /** 파일·클라우드에서 불러온 곡 세트로 통째로 바꾼다 */
   replaceLibrary(lib: Library): void
@@ -161,6 +164,10 @@ export const useLibrary = create<LibraryStore>()(
       setTargetScore(score) {
         if (!Number.isFinite(score)) return
         set((s) => ({ settings: { ...s.settings, targetScore: Math.max(100, Math.round(score)) } }))
+      },
+      setScoreVisibility(visibility) {
+        const next = scoreVisibility(visibility)
+        if (next && next !== get().settings.scoreVisibility) set((s) => ({ settings: { ...s.settings, scoreVisibility: next } }))
       },
 
       replaceLibrary(lib) {

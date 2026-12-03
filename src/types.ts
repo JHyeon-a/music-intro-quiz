@@ -31,6 +31,13 @@ export interface Song {
   createdAt: number
 }
 
+/**
+ * 모두가 보는 화면(게임 화면 창, 한 화면 모드)에 점수를 얼마나 보여 줄지.
+ * all: 점수 공개, leader: 1등 팀만 표시 (점수는 숨김), hidden: 점수도 1등도 숨김.
+ * 진행자 화면 모드의 진행자 창은 늘 다 보여 준다.
+ */
+export type ScoreVisibility = 'all' | 'leader' | 'hidden'
+
 export interface Settings {
   genres: Category[]
   eras: Category[]
@@ -42,6 +49,8 @@ export interface Settings {
   highlightSeconds: number
   /** 이 점수에 먼저 도달한 팀이 우승 */
   targetScore: number
+  /** 모두가 보는 화면의 점수 공개 범위 (예전 저장 데이터에는 없어서 불러올 때 'all'로 채운다) */
+  scoreVisibility: ScoreVisibility
 }
 
 /** 저장·내보내기·클라우드 저장 단위 */

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { NightSky } from '../../components/fx'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
@@ -9,6 +9,7 @@ import { isSyncSupported } from '../../sync/channel'
 import { usePresenterSync } from '../../sync/useSync'
 import { Board } from '../game/Board'
 import { Scoreboard } from '../game/Scoreboard'
+import { ScoreVisibilityPicker } from '../game/ScoreVisibilityPicker'
 import { TurnBanner } from '../game/TurnBanner'
 import { WinnerOverlay } from '../game/WinnerOverlay'
 import { boardCellKey, focusBoard } from '../game/board/boardFocus'
@@ -36,6 +37,7 @@ export function PresenterScreen() {
   const hasQuestion = useGame((s) => s.current != null)
   const cellKey = useGame((s) => (s.current ? boardCellKey(s.current.genreId, s.current.eraId) : null))
   const go = useUi((s) => s.go)
+  const visibilityLabelId = useId()
 
   // 진행 버튼(QuestionControls)이 게임 화면 창 준비 여부를 알 수 있게
   useEffect(() => {
@@ -148,7 +150,19 @@ export function PresenterScreen() {
         )}
 
         <section aria-label="점수판과 게임판" className="flex min-w-0 flex-col gap-7">
-          <Scoreboard editable layout="compact" />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 className="font-pixel pixel-crisp text-lg text-gold-400">점수판</h2>
+              {/* 게임 화면(TV)의 점수 공개 범위를 게임 중에 바로 바꾼다 (이 화면에는 늘 점수가 보인다) */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p id={visibilityLabelId} className="text-sm text-mist-300">
+                  게임 화면 점수
+                </p>
+                <ScoreVisibilityPicker size="sm" labelledBy={visibilityLabelId} className="w-64" />
+              </div>
+            </div>
+            <Scoreboard editable layout="compact" />
+          </div>
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 className="font-pixel pixel-crisp text-lg text-gold-400">게임판</h2>
