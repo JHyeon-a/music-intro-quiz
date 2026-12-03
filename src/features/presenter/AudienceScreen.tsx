@@ -1,16 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { NightSky } from '../../components/fx'
+import { PixelSnow } from '../../components/fx'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { useGame } from '../../store/game'
 import { executeLocalPlayback } from '../../sync/playback'
 import { useAudienceSync } from '../../sync/useSync'
-import { Board } from '../game/Board'
-import { Scoreboard } from '../game/Scoreboard'
-import { TurnBanner } from '../game/TurnBanner'
 import { WinnerOverlay } from '../game/WinnerOverlay'
 import { QuestionStage } from '../game/question/QuestionStage'
-import { GameTitle, TargetBadge } from '../game/screen/GameTitle'
+import { MarketBoard } from '../game/market/MarketBoard'
+import { MarketStage } from '../game/market/MarketStage'
 import { useIdleCursor } from './useIdleCursor'
 
 /*
@@ -39,7 +37,7 @@ function toggleFullscreen(): void {
 /**
  * 게임 화면 창 (?screen=audience, 모니터/TV).
  * 진행자 창의 상태를 받아 게임판·점수·문제를 크게 보여 주고, 이 창의 플레이어로 음악을 튼다.
- * TV는 스크롤할 수 없으므로 화면 높이(h-dvh)에 딱 맞춘다: 크기는 vh 기준, 게임판 줄이 남은 높이를 나눠 갖는다.
+ * 게임판은 시안 A-2 "별밤 크리스마스 마켓": 640×360 무대를 화면에 맞춰 통째로 키운다 (TV는 스크롤할 수 없으므로 h-dvh에 딱 맞춤).
  */
 export function AudienceScreen() {
   const [armed, setArmed] = useState(false)
@@ -70,17 +68,12 @@ export function AudienceScreen() {
       }`}
       onDoubleClick={armed ? toggleFullscreen : undefined}
     >
-      <NightSky garland />
-
-      {/* 위쪽 여백: 전구 장식(h-7) 자리 */}
-      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1920px] flex-1 flex-col gap-[2.4vh] px-[3vw] pb-[3vh] pt-[max(2.25rem,4.5vh)]">
-        <header className="flex shrink-0 items-center justify-between gap-x-[3vw]">
-          <GameTitle size="lg" />
-          <TurnBanner size="lg" className="min-w-0" />
-          <TargetBadge size="lg" />
-        </header>
-        <Scoreboard layout="tv" className="shrink-0" />
-        <Board interactive={false} fill tv />
+      <MarketStage className="min-h-0 flex-1">
+        <MarketBoard interactive={false} />
+      </MarketStage>
+      {/* 내리는 눈은 무대 위에 (무대 그림은 불투명하다) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        <PixelSnow />
       </div>
 
       <QuestionLayer open={open} />
