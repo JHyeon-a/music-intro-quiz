@@ -31,7 +31,6 @@ import digitsBerry from '../../../assets/market/digits-berry.png'
 import digitsDim from '../../../assets/market/digits-dim.png'
 import digitsDimTurn from '../../../assets/market/digits-dimturn.png'
 import questionBg from '../../../assets/market/question-bg.png'
-import flight from '../../../assets/market/flight.png'
 import candy from '../../../assets/market/candy.png'
 import starSmall from '../../../assets/market/star-small.png'
 import ribbonCreamLeft from '../../../assets/market/ribbon-cream-left.png'
@@ -62,15 +61,10 @@ export const ART = {
   signInner,
   /** 문제 화면: 큰 달 + 얼어붙은 호수 */
   questionBg,
-  /** 썰매·순록·반짝이 꼬리 두 프레임을 가로로 붙인 그림 (FLIGHT) */
-  flight,
   /** 사탕 막대 한 주기 8×8 */
   candy,
   starSmall,
 }
-
-/** 썰매 그림 한 프레임의 크기와 무대 위 자리 (시안과 같은 곳) */
-export const FLIGHT = { x: 49, y: 103, w: 391, h: 131 } as const
 
 /**
  * 큰 리본(본판 높이 34px, 꼬리 16px) 조각. 조각 높이 40px, 맨 윗줄이 테두리라 본판은 조각의 y 1부터.

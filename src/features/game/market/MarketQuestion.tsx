@@ -7,9 +7,10 @@ import { useScoreVisibility } from '../useScoreVisibility'
 import { LotteryDraw } from '../question/LotteryDraw'
 import { PlayerSlot } from '../question/PlayerSlot'
 import { pixelSteps } from '../question/pixelEase'
+import { GiftCover } from '../question/QuestionStage'
 import { useRevealConfetti } from '../question/useRevealConfetti'
 import { useQuestionView, type QuestionView } from '../question/useQuestionView'
-import { ART, FLIGHT } from './assets'
+import { ART } from './assets'
 import { TurnRibbon } from './MarketHeader'
 import { useStageScale } from './stageScale'
 import { pixelMask, type PixelMask } from './pixelMask'
@@ -20,13 +21,14 @@ import { FONT_B12, FONT_R10, inkRowsB12, useFontVersion } from './textWidth'
 /*
  * 게임 화면(TV) 문제 장면 — 시안 Question-A "큰 달 앞을 지나가는 산타 썰매".
  * 640×360 무대의 논리 픽셀로 그리고, 글자는 시안 렌더러처럼 비트맵(PixelText)으로 정수 픽셀에 찍는다.
- * 노래가 나오는 동안 썰매가 날고, 공 뽑기·정답 공개 때는 가운데 나무 액자가 열린다.
- * 영상(PlayerSlot)은 액자 자리에 늘 마운트해 두고, 공개 전에는 같은 배경 조각(커튼)으로 덮는다.
+ * 가운데 나무 액자 안은 한 화면 모드와 같은 선물 상자 화면: 기다릴 때는 "?" 선물 상자, 노래가 나오면
+ * 크리스마스 장면(재생할 때마다 바뀜), 공 뽑기, 정답 공개 때는 뚜껑이 날아가고 덮개가 내려가며 영상이 보인다.
+ * 영상(PlayerSlot)은 액자 안에 늘 마운트해 둔다.
  */
 
 const FONT_R12 = '400 12px Galmuri11'
-/** 영상 자리 (16:9) */
-const VIDEO = { x: 144, y: 78, w: 352, h: 198 } as const
+/** 영상(선물 상자) 자리 (16:9): 위 간판·칩과 아래 리본 사이 */
+const VIDEO = { x: 130, y: 80, w: 380, h: 214 } as const
 const COLOR = {
   cream0: '#fff9ee',
   cream1: '#fbefda',
@@ -79,7 +81,6 @@ export function MarketQuestion() {
     open && !!song && statusVideoId === song.videoId && (playState === 'playing' || playState === 'buffering')
   const errorMsg =
     error != null && song && (statusVideoId == null || statusVideoId === song.videoId) ? youTubeErrorMessage(error) : ''
-  const message = view && !song ? '곡 정보를 찾을 수 없어요. 다른 곡을 뽑아 주세요.' : errorMsg
   const seq = view?.q.seq ?? 0
   const start = song?.start ?? 0
   const playingIndex =
@@ -90,15 +91,22 @@ export function MarketQuestion() {
       <img src={ART.questionBg} alt="" aria-hidden="true" style={box(0, 0, 640, 360)} />
       <StageSnow hidden={revealed} />
       <VideoWindow boxRef={boxRef} />
-      <Curtain key={seq} revealed={revealed} />
-      {/* 공 뽑기: 액자 안 (LotteryDraw는 16:9 @container 안을 cqw로 채운다) */}
-      <div className="@container mk-abs" style={box(VIDEO.x, VIDEO.y, VIDEO.w, VIDEO.h)}>
+      {/* 선물 상자 덮개 + 공 뽑기 (둘 다 16:9 @container 안을 cqw로 채운다) */}
+      <div className="@container mk-abs overflow-hidden" style={box(VIDEO.x, VIDEO.y, VIDEO.w, VIDEO.h)}>
+        <GiftCover
+          key={seq}
+          revealed={revealed}
+          playing={playing}
+          seed={seq}
+          audience
+          errorMsg={errorMsg}
+          missing={!!view && !song}
+        />
         <AnimatePresence>
           {open && view?.draw && <LotteryDraw key={seq} draw={view.draw} seed={seq} audience />}
         </AnimatePresence>
       </div>
-      <Frame show={open && (drawing || revealed)} delay={revealed ? 0.15 : 0} />
-      <Flight show={open && !!view && !drawing && !revealed} playing={playing} seq={seq} />
+      <Frame show={open} />
       {revealed && errorMsg && (
         <p className="mk-abs mk-r12 bg-[#7b2b44] px-[6px] py-[4px] text-center" style={{ left: VIDEO.x, top: VIDEO.y, width: VIDEO.w }}>
           {errorMsg}
@@ -109,7 +117,6 @@ export function MarketQuestion() {
         <>
           <Header view={view} showPoints={showPoints} activeIndex={playingIndex >= 0 ? playingIndex : view.q.tier} />
           <TurnRibbon />
-          {!revealed && message && <CenterNote key={message} text={message} />}
           <BottomRibbon view={view} revealed={revealed} drawing={drawing} />
           {revealed ? (
             song?.artist && <Artist key={`artist-${seq}`} text={song.artist} />
@@ -138,9 +145,9 @@ function StageSnow({ hidden }: { hidden: boolean }) {
       style={{
         left: 0,
         top: 0,
-        width: 640 * scale,
-        height: 360 * scale,
-        transform: `scale(${1 / scale})`,
+        width: 640 * scale.x,
+        height: 360 * scale.y,
+        transform: `scale(${1 / scale.x}, ${1 / scale.y})`,
         transformOrigin: '0 0',
         opacity: hidden ? 0 : 1,
       }}
@@ -151,7 +158,7 @@ function StageSnow({ hidden }: { hidden: boolean }) {
 }
 
 /**
- * 영상 자리. 무대 배율을 되돌려(scale 1/배율) 영상이 화면 해상도 그대로 그려지게 한다.
+ * 영상 자리. 무대 배율을 되돌려(scale 1/배율) 영상이 화면 해상도 그대로 그려지게 한다 (무대가 늘어나도 영상은 찌그러지지 않는다).
  * 플레이어는 늘 그 자리에 마운트해 두고, 클릭·포커스·화면 낭독기가 영상에 닿지 않게 inert로 막는다.
  */
 function VideoWindow({ boxRef }: { boxRef: RefObject<HTMLDivElement | null> }) {
@@ -163,9 +170,9 @@ function VideoWindow({ boxRef }: { boxRef: RefObject<HTMLDivElement | null> }) {
         aria-hidden="true"
         className="absolute left-0 top-0"
         style={{
-          width: VIDEO.w * scale,
-          height: VIDEO.h * scale,
-          transform: `scale(${1 / scale})`,
+          width: VIDEO.w * scale.x,
+          height: VIDEO.h * scale.y,
+          transform: `scale(${1 / scale.x}, ${1 / scale.y})`,
           transformOrigin: '0 0',
         }}
       >
@@ -175,27 +182,8 @@ function VideoWindow({ boxRef }: { boxRef: RefObject<HTMLDivElement | null> }) {
   )
 }
 
-/** 공개 전 영상을 덮는 배경 조각 (배경과 이어져 보인다). 공개되면 위로 말려 올라간다 */
-function Curtain({ revealed }: { revealed: boolean }) {
-  const reduce = useReducedMotion()
-  return (
-    <motion.div
-      aria-hidden="true"
-      className="mk-abs"
-      style={{
-        ...box(VIDEO.x, VIDEO.y, VIDEO.w, VIDEO.h),
-        backgroundImage: `url(${ART.questionBg})`,
-        backgroundPosition: `${-VIDEO.x}px ${-VIDEO.y}px`,
-      }}
-      initial={false}
-      animate={{ clipPath: revealed ? 'inset(0px 0px 100% 0px)' : 'inset(0px 0px 0% 0px)' }}
-      transition={revealed && !reduce ? { delay: 0.55, duration: 0.5, ease: pixelSteps(9) } : { duration: 0 }}
-    />
-  )
-}
-
 /** 나무 액자 (위·왼쪽 4px, 아래·오른쪽 3px) + 눈 덮개 + 리본 */
-function Frame({ show, delay }: { show: boolean; delay: number }) {
+function Frame({ show }: { show: boolean }) {
   const reduce = useReducedMotion()
   const x = VIDEO.x - 4
   const y = VIDEO.y - 4
@@ -212,7 +200,7 @@ function Frame({ show, delay }: { show: boolean; delay: number }) {
           initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.2 } }}
-          transition={{ duration: reduce ? 0 : 0.24, ease: pixelSteps(3), delay: reduce ? 0 : delay }}
+          transition={{ duration: reduce ? 0 : 0.24, ease: pixelSteps(3) }}
         >
           <div className="mk-abs mk-frame" style={box(x, y, w, h)}>
             {[
@@ -230,35 +218,6 @@ function Frame({ show, delay }: { show: boolean; delay: number }) {
           />
           <img src={ART.bow} alt="" style={box(320 - 6, y - 7, 13, 11)} />
         </motion.div>
-      )}
-    </AnimatePresence>
-  )
-}
-
-/** 산타 썰매: 왼쪽에서 날아 들어오고, 정답이 공개되면 오른쪽 위로 날아간다. 노래가 나오는 동안 날갯짓 */
-function Flight({ show, playing, seq }: { show: boolean; playing: boolean; seq: number }) {
-  const reduce = useReducedMotion()
-  return (
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          key={seq}
-          aria-hidden="true"
-          className="mk-abs mk-flight"
-          data-on={playing && !reduce ? '' : undefined}
-          style={
-            {
-              ...box(FLIGHT.x, FLIGHT.y, FLIGHT.w, FLIGHT.h),
-              backgroundImage: `url(${ART.flight})`,
-              '--fw': `${FLIGHT.w}px`,
-            } as CSSProperties
-          }
-          // 한 걸음에 정수 픽셀만큼 (440/11 = 40, 44/11 = 4)
-          initial={reduce ? { opacity: 0 } : { x: -440, y: 44 }}
-          animate={{ x: 0, y: 0, opacity: 1 }}
-          exit={reduce ? { opacity: 0 } : { x: 360, y: -150, transition: { duration: 0.6, ease: pixelSteps(10) } }}
-          transition={{ duration: reduce ? 0.2 : 0.9, ease: pixelSteps(11) }}
-        />
       )}
     </AnimatePresence>
   )
@@ -497,7 +456,7 @@ function CandyBar({ start, clipEnd }: { start: number; clipEnd: number }) {
 function ResultRibbon({ view, open, showPoints }: { view: QuestionView; open: boolean; showPoints: boolean }) {
   const reduce = useReducedMotion()
   const result = open ? view.q.result : null
-  const y = 248
+  const y = VIDEO.y + VIDEO.h - 44
   let content: ReactNode = null
   if (result) {
     const none = result.teamId === 'none'
@@ -539,21 +498,6 @@ function ResultRibbon({ view, open, showPoints }: { view: QuestionView; open: bo
     }
   }
   return <AnimatePresence>{content}</AnimatePresence>
-}
-
-/** 문제를 못 내는 사정 (곡이 지워졌거나 영상 오류): 달 아래 크림 꼬리표 */
-function CenterNote({ text }: { text: string }) {
-  const m = fitTextSmall(text, 420)
-  if (!m) return null
-  const w = m.w + 16
-  const x = Math.round(320 - w / 2)
-  const y = 238
-  return (
-    <>
-      <span className="mk-abs mk-tag" style={box(x, y, w, 21)} />
-      <MaskCanvas mask={m} fill={COLOR.ink} x={x + 8} y={y + 5} />
-    </>
-  )
 }
 
 /** 비트맵 글자 대신 화면 낭독기가 읽을 글 */

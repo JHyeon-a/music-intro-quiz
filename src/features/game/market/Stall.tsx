@@ -51,9 +51,14 @@ export function Stall({ interactive, onPick }: StallProps) {
     () => genres.map((g) => eras.map((e) => cellInfo(songs, usedSongIds, g.id, e.id))),
     [genres, eras, songs, usedSongIds],
   )
-  const L = useMemo(() => stallLayout(genres.length, eras.length), [genres.length, eras.length])
   // 글꼴이 도착하면 글자 폭을 다시 재서 그린다
-  useFontVersion()
+  const fontVersion = useFontVersion()
+  // 가장 긴 장르 이름이 들어가도록 장르 칸(과 매대)을 넓힌다
+  const genreTextW = useMemo(
+    () => (fontVersion >= 0 ? Math.max(0, ...genres.map((g) => inkWidth(g.name, FONT_B12))) : 0),
+    [genres, fontVersion],
+  )
+  const L = useMemo(() => stallLayout(genres.length, eras.length, genreTextW), [genres.length, eras.length, genreTextW])
   const headFont = L.headFont === 'md' ? FONT_B12 : FONT_R10
 
   return (

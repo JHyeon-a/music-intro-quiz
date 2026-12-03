@@ -250,7 +250,7 @@ interface GiftCoverProps {
  * 정답 공개 전 영상을 가리는 선물 상자. 노래가 나오는 동안은 크리스마스 장면이 대신 나오고,
  * 공개되면 뚜껑이 튀어 날아가고 덮개가 내려간다.
  */
-function GiftCover({ revealed, playing, seed, audience, errorMsg, missing }: GiftCoverProps) {
+export function GiftCover({ revealed, playing, seed, audience, errorMsg, missing }: GiftCoverProps) {
   const reduce = useReducedMotion()
   const message = missing ? '곡 정보를 찾을 수 없어요. 다른 곡을 뽑아 주세요.' : errorMsg
   const scene = usePlayingScene(playing && !revealed && !message, seed)

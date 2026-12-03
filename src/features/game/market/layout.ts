@@ -15,6 +15,10 @@ const ROWS_SPACE = 150
 const COL_WANT = 56
 /** 매대 안쪽 벽이 넓어질 수 있는 최대 너비 */
 const INNER_MAX = 600
+/** 장르 칸이 넓어질 수 있는 최대 너비 (더 긴 이름은 말줄임) */
+const GENRE_MAX = 170
+/** 장르 칸에서 이름 앞뒤 자리 (색 표시 12px + 오른쪽 여유 2px) */
+const GENRE_PAD = 14
 
 export interface StallColumn {
   x: number
@@ -56,15 +60,23 @@ export interface StallLayout {
   genreFont: 'md' | 'sm'
 }
 
-export function stallLayout(rows: number, cols: number): StallLayout {
+/**
+ * genreTextW: 가장 긴 장르 이름의 잉크 폭. 시안 장르 칸(70px)에 안 들어가면 장르 칸을 넓히고
+ * 연도 칸 너비는 그대로 두도록 매대도 그만큼 넓힌다.
+ */
+export function stallLayout(rows: number, cols: number, genreTextW = 0): StallLayout {
   const nRows = Math.max(1, rows)
   const nCols = Math.max(1, cols)
-  const inner = Math.min(INNER_MAX, Math.max(BASE.inner, BASE.genreW + 4 + nCols * COL_WANT))
+  const genreW = Math.min(GENRE_MAX, Math.max(BASE.genreW, genreTextW + GENRE_PAD + 2))
+  const inner = Math.min(
+    INNER_MAX,
+    Math.max(BASE.inner + (genreW - BASE.genreW), genreW + 4 + nCols * COL_WANT),
+  )
   const wallL = 320 - Math.floor(inner / 2)
   const wallR = wallL + inner - 1
   const rowH = nRows <= 5 ? BASE.rowH : Math.max(15, Math.floor(ROWS_SPACE / nRows))
-  const cw = Math.floor((inner - BASE.genreW - 4) / nCols)
-  const colsOut = Array.from({ length: nCols }, (_, i) => ({ x: wallL + BASE.genreW + i * cw, w: cw }))
+  const cw = Math.floor((inner - genreW - 4) / nCols)
+  const colsOut = Array.from({ length: nCols }, (_, i) => ({ x: wallL + genreW + i * cw, w: cw }))
   const cardW = Math.min(cw - 6, 62)
   // 줄이 낮으면(장르 8줄 이상) 위 여백 없이 선반에 바로 얹어 3px 키운다: 숫자 잉크(9px) 위아래에 틈이 남게
   const tight = rowH < 20
@@ -81,7 +93,7 @@ export function stallLayout(rows: number, cols: number): StallLayout {
     headY: BASE.headY,
     rowsTop: BASE.rowsTop,
     rowH,
-    genreW: BASE.genreW,
+    genreW,
     wallBot: BASE.rowsTop + nRows * rowH,
     cols: colsOut,
     card: {
@@ -133,10 +145,9 @@ export function signsLayout(n: number): SignsLayout {
   return { boxes, compact: true }
 }
 
-/** 화면 크기에 맞는 무대 배율. 정수 배율이 거의 꽉 차면(90% 이상) 정수로 맞춰 픽셀을 또렷하게. */
-export function stageScale(width: number, height: number): number {
-  const s = Math.min(width / STAGE_W, height / STAGE_H)
-  if (!(s > 0)) return 1
-  const whole = Math.floor(s)
-  return whole >= 1 && whole / s >= 0.9 ? whole : s
+/** 화면을 꽉 채우는 무대 배율 (가로·세로 따로, 비율을 맞추지 않는다). 16:9가 아닌 창이면 그만큼 늘어난다. */
+export function stageFit(width: number, height: number): { sx: number; sy: number } {
+  const sx = width / STAGE_W
+  const sy = height / STAGE_H
+  return sx > 0 && sy > 0 ? { sx, sy } : { sx: 1, sy: 1 }
 }
