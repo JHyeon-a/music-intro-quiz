@@ -447,7 +447,7 @@ export function MenuScreen() {
             CHRISTMAS EDITION
           </p>
           <h1
-            className="mt-3 font-pixel pixel-crisp text-4xl leading-none text-cream [--sh:2px] sm:text-5xl sm:[--sh:3px]"
+            className="mt-3 font-pixel pixel-crisp text-4xl leading-none text-logo [--sh:2px] sm:text-5xl sm:[--sh:3px]"
             style={{ textShadow: TITLE_SHADOW }}
           >
             인트로 퀴즈
@@ -484,7 +484,7 @@ export function MenuScreen() {
                       className={[
                         'px-frame px-frame-thin flex min-h-12 w-full items-center gap-2 py-2 pl-1.5 pr-3 text-left transition-colors duration-100',
                         'focus-visible:outline-none focus-visible:[--px-c:var(--color-gold-400)]',
-                        isActive ? 'bg-night-700 [--px-c:rgb(231_188_99/0.35)]' : '[--px-c:transparent]',
+                        isActive ? 'bg-night-700 [--px-c:rgb(233_183_84/0.35)]' : '[--px-c:transparent]',
                       ].join(' ')}
                     >
                       <span aria-hidden="true" className="flex w-8 shrink-0 justify-center">

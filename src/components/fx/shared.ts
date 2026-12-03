@@ -21,13 +21,13 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 
 /** 캔버스에 쓰는 색 (CSS 변수를 못 쓰므로 index.css 토큰과 같은 hex 값) */
 export const FX_COLORS = {
-  night950: '#080b16',
-  cream: '#f5eddc',
-  gold300: '#f3d48f',
-  gold400: '#e7bc63',
-  gold600: '#b88934',
-  berry300: '#c0485a',
-  pine300: '#3a8f6e',
+  night950: '#0d0a1e',
+  cream: '#fbefda',
+  gold300: '#f9da7f',
+  gold400: '#e9b754',
+  gold600: '#c68c39',
+  berry300: '#c84f63',
+  pine300: '#5f9a69',
 } as const
 
 export interface Size {

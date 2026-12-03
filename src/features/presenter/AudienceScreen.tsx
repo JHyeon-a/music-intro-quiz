@@ -172,7 +172,7 @@ function ArmOverlay({ connected, onArm }: { connected: boolean; onArm: () => voi
 
       <div>
         <p className="text-lg font-medium tracking-[0.35em] text-gold-400">CHRISTMAS EDITION</p>
-        <h2 id={titleId} className="mt-3 font-pixel pixel-crisp text-6xl leading-tight text-cream">
+        <h2 id={titleId} className="mt-3 font-pixel pixel-crisp text-6xl leading-tight text-logo">
           인트로 퀴즈
         </h2>
       </div>

@@ -24,7 +24,7 @@ export function GameTitle({ size = 'md', eyebrow = 'CHRISTMAS EDITION', title = 
           {eyebrow}
         </p>
         <h1
-          className={`font-pixel pixel-crisp leading-tight text-cream ${
+          className={`font-pixel pixel-crisp leading-tight text-logo ${
             lg ? 'text-[length:clamp(2rem,5.6vh,4.25rem)]' : 'text-3xl sm:text-4xl'
           }`}
         >

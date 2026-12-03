@@ -16,10 +16,18 @@
   font-display: swap;
   src: url('../node_modules/galmuri/dist/Galmuri11-Bold.woff2') format('woff2');
 }
+/* 작은 글자(10px 격자)용: 게임 화면 매대의 "다 열었어요"·"점" */
+@font-face {
+  font-family: 'Galmuri9';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../node_modules/galmuri/dist/Galmuri9.woff2') format('woff2');
+}
 
 /*
- * 디자인 토큰 — 시안 C "픽셀 + 고급 크리스마스"
- * 색은 아래 팔레트만 쓴다. 원색(빨강/초록 기본값) 대신 버건디·소나무·골드.
+ * 디자인 토큰 — 게임 화면 시안 A-2 "별밤 크리스마스 마켓"
+ * 보랏빛 밤하늘 + 크림 글자 + 베리·소나무·금. 색은 아래 팔레트만 쓴다.
  */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
@@ -27,32 +35,34 @@
   --font-pixel: 'Galmuri11', 'Pretendard Variable', monospace;
 
   /* 밤하늘 (배경 → 패널 → 칸 → 테두리) */
-  --color-night-950: #080b16;
-  --color-night-900: #0e1325;
-  --color-night-800: #151c33;
-  --color-night-700: #1b2440;
-  --color-night-600: #222d50;
-  --color-night-500: #26304f;
-  --color-night-400: #3a4466;
-  --color-night-300: #5a6988;
+  --color-night-950: #0d0a1e;
+  --color-night-900: #15112d;
+  --color-night-800: #1f1941;
+  --color-night-700: #271e4d;
+  --color-night-600: #302459;
+  --color-night-500: #3b2a63;
+  --color-night-400: #4f3f7d;
+  --color-night-300: #6e5f9c;
 
   /* 글자 */
-  --color-cream: #f5eddc;
-  --color-mist-300: #a3abc2;
-  --color-mist-400: #8790ad;
+  --color-cream: #fbefda;
+  /* "인트로 퀴즈" 제목: 살짝 보랏빛 도는 흰색 */
+  --color-logo: #ece3ff;
+  --color-mist-300: #b8b0d8;
+  --color-mist-400: #9d93c4;
 
   /* 포인트 */
-  --color-gold-300: #f3d48f;
-  --color-gold-400: #e7bc63;
-  --color-gold-600: #b88934;
+  --color-gold-300: #f9da7f;
+  --color-gold-400: #e9b754;
+  --color-gold-600: #c68c39;
   /* berry-200: 어두운 바탕 위 오류 문구용 (대비 4.5:1 이상) */
-  --color-berry-200: #e58a9a;
-  --color-berry-300: #c0485a;
-  --color-berry-500: #8c2433;
-  --color-berry-700: #5e1622;
-  --color-pine-300: #3a8f6e;
-  --color-pine-500: #1f5c47;
-  --color-pine-700: #143f31;
+  --color-berry-200: #f9a9ab;
+  --color-berry-300: #c84f63;
+  --color-berry-500: #a33a51;
+  --color-berry-700: #7b2b44;
+  --color-pine-300: #5f9a69;
+  --color-pine-500: #33604a;
+  --color-pine-700: #264c40;
 
   --animate-blink: px-blink 1s steps(1) infinite;
   --animate-bob: px-bob 0.6s steps(2) infinite;
@@ -128,10 +138,10 @@
     --px-w: 4px;
   }
   .px-frame-soft {
-    --px-c: rgb(231 188 99 / 0.3);
+    --px-c: rgb(233 183 84 / 0.3);
   }
   .px-frame-mist {
-    --px-c: rgb(135 144 173 / 0.3);
+    --px-c: rgb(157 147 196 / 0.3);
   }
   .px-frame-berry {
     --px-c: var(--color-berry-500);

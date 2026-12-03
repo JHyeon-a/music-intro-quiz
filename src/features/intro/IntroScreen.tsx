@@ -81,7 +81,7 @@ function TitleLetters({ reveal }: { reveal: Reveal }) {
   const b2 = Math.round(drop * 0.02)
   return (
     <h1
-      className="whitespace-nowrap font-pixel pixel-crisp text-[clamp(3rem,14vw,8.5rem)] leading-none text-cream [--sh:3px] sm:[--sh:5px] lg:[--sh:6px]"
+      className="whitespace-nowrap font-pixel pixel-crisp text-[clamp(3rem,14vw,8.5rem)] leading-none text-logo [--sh:3px] sm:[--sh:5px] lg:[--sh:6px]"
       style={{ textShadow: TITLE_SHADOW }}
     >
       <span className="sr-only-text">{TITLE}</span>
