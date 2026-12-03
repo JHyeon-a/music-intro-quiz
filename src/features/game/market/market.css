@@ -265,6 +265,13 @@ button.mk-card:focus-visible {
     inset 1px 1px 0 0 var(--cream-3),
     inset 2px 2px 0 0 var(--cream-2);
 }
+/* 문제 장면 영상 칸 뒷배경 (선물 상자 · 노래 장면 · 공 뽑기): 팀 표지판 안쪽과 같은 짙은 나무 판자를 바둑판으로 */
+.mk-video-wood {
+  background-color: var(--wood-5);
+  background-image: url('../../../assets/market/sign-inner.png');
+  background-repeat: repeat;
+  box-shadow: inset 1px 1px 0 0 #2a171e;
+}
 .mk-nail {
   position: absolute;
   width: 1px;

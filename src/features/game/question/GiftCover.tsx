@@ -27,13 +27,23 @@ interface GiftCoverProps {
   audience: boolean
   errorMsg: string
   missing: boolean
+  /** 뒷배경 클래스 (기본 밤하늘 남색, 마켓 무대는 매대 뒷벽 판자) */
+  backdropClass?: string
 }
 
 /**
  * 정답 공개 전 영상을 가리는 선물 상자. 노래가 나오는 동안은 크리스마스 장면이 대신 나오고,
  * 공개되면 뚜껑이 튀어 날아가고 덮개가 내려간다.
  */
-export function GiftCover({ revealed, playing, seed, audience, errorMsg, missing }: GiftCoverProps) {
+export function GiftCover({
+  revealed,
+  playing,
+  seed,
+  audience,
+  errorMsg,
+  missing,
+  backdropClass = 'bg-night-800',
+}: GiftCoverProps) {
   const reduce = useReducedMotion()
   const message = missing ? '곡 정보를 찾을 수 없어요. 다른 곡을 뽑아 주세요.' : errorMsg
   const scene = usePlayingScene(playing && !revealed && !message, seed)
@@ -41,7 +51,7 @@ export function GiftCover({ revealed, playing, seed, audience, errorMsg, missing
   return (
     <motion.div
       aria-hidden="true"
-      className="absolute inset-0 flex flex-col items-center justify-center gap-[2.5cqw] overflow-hidden bg-night-800"
+      className={`absolute inset-0 flex flex-col items-center justify-center gap-[2.5cqw] overflow-hidden ${backdropClass}`}
       initial={false}
       animate={revealed ? (reduce ? { opacity: 0 } : { y: '100%' }) : { y: '0%', opacity: 1 }}
       transition={

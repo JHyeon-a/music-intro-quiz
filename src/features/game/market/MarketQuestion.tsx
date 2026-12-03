@@ -91,7 +91,7 @@ export function MarketQuestion() {
       <img src={ART.questionBg} alt="" aria-hidden="true" style={box(0, 0, 640, 360)} />
       <StageSnow hidden={revealed} />
       <VideoWindow boxRef={boxRef} />
-      {/* 선물 상자 덮개 + 공 뽑기 (둘 다 16:9 @container 안을 cqw로 채운다) */}
+      {/* 선물 상자 덮개 + 공 뽑기 (둘 다 16:9 @container 안을 cqw로 채운다). 뒷배경은 팀 표지판과 같은 나무 판자 */}
       <div className="@container mk-abs overflow-hidden" style={box(VIDEO.x, VIDEO.y, VIDEO.w, VIDEO.h)}>
         <GiftCover
           key={seq}
@@ -101,9 +101,10 @@ export function MarketQuestion() {
           audience
           errorMsg={errorMsg}
           missing={!!view && !song}
+          backdropClass="mk-video-wood"
         />
         <AnimatePresence>
-          {open && view?.draw && <LotteryDraw key={seq} draw={view.draw} seed={seq} audience />}
+          {open && view?.draw && <LotteryDraw key={seq} draw={view.draw} seed={seq} audience backdropClass="mk-video-wood" />}
         </AnimatePresence>
       </div>
       <Frame show={open} />

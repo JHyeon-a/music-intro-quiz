@@ -237,11 +237,13 @@ export interface LotteryDrawProps {
   audience: boolean
   /** 한 화면 모드: 누르면 건너뛴다 (TV 창은 보여 주기만 해서 없음) */
   onSkip?: () => void
+  /** 뒷배경 클래스 (기본 밤하늘 남색, 마켓 무대는 매대 뒷벽 판자) */
+  backdropClass?: string
 }
 
 type Phase = 'mix' | 'pick' | 'hold'
 
-export function LotteryDraw({ draw, seed, audience, onSkip }: LotteryDrawProps) {
+export function LotteryDraw({ draw, seed, audience, onSkip, backdropClass = 'bg-night-800' }: LotteryDrawProps) {
   const reduce = useReducedMotion() ?? false
   const n = draw.balls.length
   const picked = draw.picked
@@ -397,7 +399,7 @@ export function LotteryDraw({ draw, seed, audience, onSkip }: LotteryDrawProps) 
 
   return (
     <motion.div
-      className={`absolute inset-0 overflow-hidden bg-night-800 ${onSkip ? 'cursor-pointer' : ''}`}
+      className={`absolute inset-0 overflow-hidden ${backdropClass} ${onSkip ? 'cursor-pointer' : ''}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
