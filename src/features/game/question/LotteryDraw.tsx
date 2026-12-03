@@ -237,7 +237,7 @@ export interface LotteryDrawProps {
   audience: boolean
   /** 한 화면 모드: 누르면 건너뛴다 (TV 창은 보여 주기만 해서 없음) */
   onSkip?: () => void
-  /** 뒷배경 클래스 (기본 밤하늘 남색, 마켓 무대는 매대 뒷벽 판자) */
+  /** 뒷배경 클래스 (기본 밤하늘 남색, 마켓 무대는 팀 표지판 나무) */
   backdropClass?: string
 }
 

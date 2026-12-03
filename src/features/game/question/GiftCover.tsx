@@ -27,7 +27,7 @@ interface GiftCoverProps {
   audience: boolean
   errorMsg: string
   missing: boolean
-  /** 뒷배경 클래스 (기본 밤하늘 남색, 마켓 무대는 매대 뒷벽 판자) */
+  /** 뒷배경 클래스 (기본 밤하늘 남색, 마켓 무대는 팀 표지판 나무) */
   backdropClass?: string
 }
 
@@ -59,6 +59,20 @@ export function GiftCover({
       }
       style={{ pointerEvents: revealed ? 'none' : undefined }}
     >
+      {/* 노래 장면은 밤하늘 그림이라 뒷배경이 나무여도 남색 밤하늘 위에 그린다 (눈은 그 위로 내린다) */}
+      <AnimatePresence>
+        {scene != null && (
+          <motion.div
+            key="night"
+            className="absolute inset-0 bg-night-800"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.2 }}
+          />
+        )}
+      </AnimatePresence>
+
       <PixelSnow count={audience ? 36 : 24} />
 
       <AnimatePresence>
