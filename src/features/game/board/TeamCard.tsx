@@ -28,7 +28,8 @@ export type TeamCardLayout = 'card' | 'compact' | 'inline' | 'tv'
 export interface TeamCardProps {
   team: Team
   score: number
-  target: number
+  /** 우승 목표 점수. null이면(진행자가 끝내는 규칙) 목표까지 막대를 그리지 않는다. */
+  target: number | null
   /** false면 점수와 목표까지 막대 대신 "???" (점수 비공개·1등만 공개) */
   scoreShown: boolean
   /** 1위 표시 (산타 모자 + 골드 테두리). 숨기는 설정이면 부모가 false로 넘긴다. */
@@ -126,7 +127,7 @@ export function TeamCard({ team, score, target, scoreShown, leader, isTurn, edit
   /** ± 버튼 한 번에 바뀌는 점수 = 정답 하나의 점수 */
   const step = useLibrary((s) => s.settings.pointsPerAnswer)
   const shown = useCountUp(score)
-  const filled = progressSegments(score, target, SEGMENTS)
+  const filled = target != null ? progressSegments(score, target, SEGMENTS) : 0
   const look = LOOK[layout]
   /** 이름과 점수를 한 줄에 두는 모양 (차례 표시는 카드 위 모서리에 걸친다) */
   const oneLine = layout === 'inline' || layout === 'tv'
@@ -222,8 +223,8 @@ export function TeamCard({ team, score, target, scoreShown, leader, isTurn, edit
         </>
       )}
 
-      {/* 목표까지 막대도 점수를 알려 주므로 점수를 숨길 때는 같이 숨긴다 */}
-      {scoreShown && (
+      {/* 목표까지 막대도 점수를 알려 주므로 점수를 숨길 때는 같이 숨긴다 (목표가 없는 규칙이면 막대도 없다) */}
+      {scoreShown && target != null && (
         <div
           role="progressbar"
           aria-label={`${team.name} 목표 점수까지`}

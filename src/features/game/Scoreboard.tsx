@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { Id } from '../../types'
 import { useGame } from '../../store/game'
-import { leaderIds, turnTeam } from '../../store/gameLogic'
+import { leaderIds, targetOf, turnTeam } from '../../store/gameLogic'
 import { useLibrary } from '../../store/library'
 import { signedPoints } from './board/format'
 import { TeamCard, type ScorePopItem, type TeamCardLayout } from './board/TeamCard'
@@ -37,7 +37,8 @@ const NO_LEADERS: ReadonlySet<Id> = new Set()
 
 export function Scoreboard({ editable = false, layout = 'card', className = '' }: ScoreboardProps) {
   const teams = useLibrary((s) => s.teams)
-  const target = useLibrary((s) => s.settings.targetScore)
+  // 진행자가 끝내는 규칙이면 목표가 없다 (null: 목표까지 막대를 그리지 않는다)
+  const target = useLibrary((s) => targetOf(s.settings))
   const scores = useGame((s) => s.scores)
   const turnIndex = useGame((s) => s.turnIndex)
   const eventNonce = useGame((s) => s.lastScoreEvent?.nonce ?? null)

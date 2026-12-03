@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { PixelButton, PixelPanel, inputClass } from '../../components/ui'
+import { ChoiceGroup, PixelButton, PixelPanel, inputClass, type Choice } from '../../components/ui'
 import { PixelSprite } from '../../components/pixel'
 import { playSfx } from '../../lib/sfx'
 import {
@@ -11,16 +11,28 @@ import {
   MIN_POINTS,
 } from '../../lib/libraryIO'
 import { useLibrary } from '../../store/library'
-import type { ScoreVisibility } from '../../types'
+import type { ScoreVisibility, WinRule } from '../../types'
 import { ScoreVisibilityPicker } from '../game/ScoreVisibilityPicker'
 import { SCORE_VISIBILITY_LABEL } from '../game/screen/gameText'
 import { focusAfterRemoval, formatNumber, toNumber } from './helpers'
 import { ICON_MINUS, ICON_PLUS, ICON_X } from './icons'
 import { IconButton, InlineError, PanelNote } from './parts'
 
+const WIN_RULE_CHOICES: readonly Choice<WinRule>[] = [
+  { value: 'target', label: '목표 점수' },
+  { value: 'host', label: '직접 끝내기' },
+]
+
+/** 우승 조건마다 언제 누가 우승하는지 */
+function winRuleHint(rule: WinRule): string {
+  if (rule === 'host')
+    return "목표 없이 계속하다가, 게임 화면의 '게임 끝내기'를 누를 때 1등인 팀이 우승해요. 1등이 동점이면 공동 우승이에요."
+  return "목표 점수에 먼저 닿은 팀이 바로 우승해요. 그 전이라도 '게임 끝내기'를 누르면 그때 1등이 우승해요 (동점이면 공동 우승)."
+}
+
 /** 점수 공개 범위마다 무엇이 보이는지 */
-function visibilityHint(visibility: ScoreVisibility, points: number): string {
-  if (visibility === 'all') return '게임 화면에 팀 점수와 목표까지 막대가 보여요.'
+function visibilityHint(visibility: ScoreVisibility, points: number, hasTarget: boolean): string {
+  if (visibility === 'all') return hasTarget ? '게임 화면에 팀 점수와 목표까지 막대가 보여요.' : '게임 화면에 팀 점수가 보여요.'
   const what =
     visibility === 'leader' ? '게임 화면에서 점수는 숨기고 1등 팀에만 산타 모자를 씌워요.' : '게임 화면에서 점수와 1등을 모두 숨겨요.'
   return (
@@ -71,12 +83,14 @@ function checkRows(rows: DraftRow[]): { seconds: number[] | null; errors: Map<nu
   return { seconds: errors.size ? null : out.sort((a, b) => a - b), errors }
 }
 
-/** 정답 점수 + 재생 버튼 길이 + 하이라이트 길이 + 목표 점수 */
+/** 정답 점수 + 재생 버튼 길이 + 하이라이트 길이 + 우승 조건(목표 점수) + 점수 공개 */
 export function ScoringPanel() {
   const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
   const points = useLibrary((s) => s.settings.pointsPerAnswer)
   const highlightSeconds = useLibrary((s) => s.settings.highlightSeconds)
   const target = useLibrary((s) => s.settings.targetScore)
+  const winRule = useLibrary((s) => s.settings.winRule)
+  const hasTarget = winRule === 'target'
   const visibility = useLibrary((s) => s.settings.scoreVisibility)
 
   /* ---------- 재생 버튼: 입력 중에는 로컬 초안, 칸을 떠날 때 저장 ---------- */
@@ -288,19 +302,41 @@ export function ScoringPanel() {
         />
       </div>
 
-      {/* 목표 점수 */}
+      {/* 우승 조건 (+ 목표 점수) */}
       <div className="mt-7">
-        <NumberStepper
-          label="목표 점수"
-          field={targetField}
-          unit="점"
-          min={MIN_TARGET}
-          max={MAX_TARGET}
-          step={TARGET_STEP}
-          hint={`이 점수에 먼저 닿은 팀이 우승해요.${
-            answersToWin > 0 ? ` 지금 규칙이면 정답 ${formatNumber(answersToWin)}번이에요.` : ''
-          }`}
+        <p id={`${baseId}-win`} className="mb-1.5 text-sm font-semibold text-mist-300">
+          우승 조건
+        </p>
+        <ChoiceGroup
+          options={WIN_RULE_CHOICES}
+          value={winRule}
+          onChange={(rule) => {
+            useLibrary.getState().setWinRule(rule)
+            playSfx('select')
+          }}
+          labelledBy={`${baseId}-win`}
+          describedBy={`${baseId}-win-hint`}
         />
+        <p id={`${baseId}-win-hint`} className="mt-2 text-sm leading-relaxed text-mist-300">
+          {winRuleHint(winRule)}
+        </p>
+        {hasTarget && (
+          <div className="mt-5">
+            <NumberStepper
+              label="목표 점수"
+              field={targetField}
+              unit="점"
+              min={MIN_TARGET}
+              max={MAX_TARGET}
+              step={TARGET_STEP}
+              hint={
+                answersToWin > 0
+                  ? `지금 정답 점수로 ${formatNumber(answersToWin)}번 맞히면 닿아요.`
+                  : '이 점수에 먼저 닿은 팀이 우승해요.'
+              }
+            />
+          </div>
+        )}
       </div>
 
       {/* 점수 공개 */}
@@ -310,7 +346,7 @@ export function ScoringPanel() {
         </p>
         <ScoreVisibilityPicker labelledBy={`${baseId}-visibility`} describedBy={`${baseId}-visibility-hint`} />
         <p id={`${baseId}-visibility-hint`} className="mt-2 text-sm leading-relaxed text-mist-300">
-          {visibilityHint(visibility, points)}
+          {visibilityHint(visibility, points, hasTarget)}
         </p>
       </div>
 
@@ -334,8 +370,14 @@ export function ScoringPanel() {
           </li>
           <li className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-mist-300">우승</span>
-            <span className="font-pixel pixel-crisp text-gold-400">{formatNumber(target)}점</span>
-            {answersToWin > 0 && <span className="text-sm text-mist-300">(정답 {formatNumber(answersToWin)}번)</span>}
+            {hasTarget ? (
+              <>
+                <span className="font-pixel pixel-crisp text-gold-400">{formatNumber(target)}점</span>
+                {answersToWin > 0 && <span className="text-sm text-mist-300">(정답 {formatNumber(answersToWin)}번)</span>}
+              </>
+            ) : (
+              <span className="font-pixel pixel-crisp text-gold-400">진행자가 끝낼 때 1등</span>
+            )}
           </li>
           <li className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-mist-300">점수</span>

@@ -12,7 +12,7 @@ import { TurnBanner } from './TurnBanner'
 import { useScoreVisibility } from './useScoreVisibility'
 import { WinnerOverlay } from './WinnerOverlay'
 import { QuestionModal } from './question/QuestionModal'
-import { MenuButton, NewGameButton, UndoButton } from './screen/GameActions'
+import { EndGameButton, MenuButton, NewGameButton, UndoButton } from './screen/GameActions'
 import { LogButton } from './screen/GameLog'
 import { GameTitle, TargetBadge } from './screen/GameTitle'
 import { clipSummary, formatScore } from './screen/gameText'
@@ -46,6 +46,7 @@ export function GameScreen() {
             <MenuButton />
             <UndoButton />
             <LogButton hideUnrevealed />
+            <EndGameButton />
             <NewGameButton mode="single" />
           </nav>
         </header>

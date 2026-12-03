@@ -35,10 +35,12 @@ export function GameTitle({ size = 'md', eyebrow = 'CHRISTMAS EDITION', title = 
   )
 }
 
-/** "목표 1,000점" */
+/** "목표 1,000점" (우승 조건이 '진행자가 끝낼 때'면 목표가 없어서 안 보인다) */
 export function TargetBadge({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const target = useLibrary((s) => s.settings.targetScore)
+  const hostRule = useLibrary((s) => s.settings.winRule === 'host')
   const lg = size === 'lg'
+  if (hostRule) return null
   return (
     <p
       className={`px-frame px-frame-soft inline-flex items-center bg-night-800 font-pixel pixel-crisp leading-none ${

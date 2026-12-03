@@ -208,6 +208,7 @@ export function MenuScreen() {
   const songCount = useLibrary((s) => s.songs.length)
   const teamCount = useLibrary((s) => s.teams.length)
   const targetScore = useLibrary((s) => s.settings.targetScore)
+  const hostRule = useLibrary((s) => s.settings.winRule === 'host')
   const canResume = useGame((s) => s.active && (s.log.length > 0 || s.usedSongIds.length > 0))
   const gameMode = useGame((s) => s.mode)
   const usedCount = useGame((s) => s.usedSongIds.length)
@@ -522,8 +523,16 @@ export function MenuScreen() {
 
         <footer className="flex flex-col items-center gap-1.5 text-center">
           <p className="font-pixel pixel-crisp text-sm text-mist-300">
-            곡 <span className="text-gold-300">{songCount}</span>개 · 팀 <span className="text-gold-300">{teamCount}</span>개 ·
-            목표 <span className="text-gold-300">{targetScore.toLocaleString('ko-KR')}</span>점
+            곡 <span className="text-gold-300">{songCount}</span>개 · 팀 <span className="text-gold-300">{teamCount}</span>개 ·{' '}
+            {hostRule ? (
+              <>
+                우승 <span className="text-gold-300">진행자가 끝낼 때</span>
+              </>
+            ) : (
+              <>
+                목표 <span className="text-gold-300">{targetScore.toLocaleString('ko-KR')}</span>점
+              </>
+            )}
           </p>
           <p className="hidden font-pixel pixel-crisp text-xs text-mist-400 sm:block">↑↓ 이동 · Enter 선택</p>
         </footer>

@@ -24,6 +24,7 @@ export function NextTurnPanel() {
   const teams = useLibrary((s) => s.teams)
   const clipSeconds = useLibrary((s) => s.settings.clipSeconds)
   const points = useLibrary((s) => s.settings.pointsPerAnswer)
+  const hostRule = useLibrary((s) => s.settings.winRule === 'host')
   const turnIndex = useGame((s) => s.turnIndex)
   const go = useUi((s) => s.go)
   const { total, remaining } = useSongStock()
@@ -94,6 +95,12 @@ export function NextTurnPanel() {
           <Tip>맞힌 팀을 고르면 점수와 차례가 바로 넘어가요. 누가 맞혔든 차례는 다음 팀으로 가요. 위쪽 차례 표시를 누르면 차례를 직접 바꿀 수 있어요.</Tip>
           <Tip>곡 관리에서 하이라이트를 넣어 둔 곡은 누가 맞히면 그 부분이 나와요. 결과는 ‘다음 문제’를 누를 때까지 그대로 있어요.</Tip>
           <Tip>실수는 위쪽 되돌리기로 한 단계씩 취소해요. 지난 문제는 기록에서 맞힌 팀을 바꾸거나 무효로 할 수 있어요.</Tip>
+          <Tip>
+            {hostRule
+              ? '목표 점수가 없어요. 위쪽 ‘게임 끝내기’를 누르면 그때 1등이 우승해요 (동점이면 공동 우승).'
+              : '목표 점수 전에 끝내려면 위쪽 ‘게임 끝내기’를 눌러요. 그때 1등이 우승해요 (동점이면 공동 우승).'}{' '}
+            우승 화면의 ‘계속하기’로 이어서 할 수도 있어요.
+          </Tip>
         </ul>
       </section>
     </>

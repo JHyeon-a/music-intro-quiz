@@ -23,10 +23,12 @@ import {
   cellPool,
   closeEffect,
   emptyGame,
+  leaderIds,
   pickWinner,
   remapTurnIndex,
   scoreOf,
   spendsCurrent,
+  targetOf,
   turnTeam,
   type CloseEffect,
 } from './gameLogic'
@@ -110,6 +112,12 @@ interface GameActions {
   voidEntry(logId: number): boolean
   /** 마지막으로 한 일 하나를 되돌린다 (칸 열기·다른 곡 뽑기·문제 취소·정답 처리·점수 조정 등) */
   undo(): UndoResult | null
+  /**
+   * 게임 끝내기: 지금 1등(동점이면 모두)을 우승으로 우승 화면을 띄운다.
+   * 열린 문제가 있거나 점수를 딴 팀이 없으면 false. 우승 화면의 '계속하기'(dismissWinner)로 이어서 할 수 있다.
+   */
+  finishGame(): boolean
+  /** 우승 화면 닫고 계속하기 (진행자가 끝낸 게임이면 끝내기를 푼다) */
   dismissWinner(): void
 }
 
@@ -170,7 +178,7 @@ function markPlayed(q: QuestionState, clipIndex: number | null): QuestionState {
 /** 점수가 바뀐 뒤의 우승 팀 (지금 우승 팀이 목표 아래로 내려가면 풀리고, 목표를 넘은 다른 팀이 있으면 그 팀) */
 function winnerFor(scores: Record<Id, number>, current: Id | null, prefer?: Id): Id | null {
   const { teams, settings } = libraryNow()
-  return pickWinner(teams, scores, settings.targetScore, current, prefer)
+  return pickWinner(teams, scores, targetOf(settings), current, prefer)
 }
 
 function teamName(teamId: Id): string {
@@ -579,7 +587,7 @@ export const useGame = create<GameStore>()(
           const byId = b.turnTeamId ? lib.teams.findIndex((t) => t.id === b.turnTeamId) : -1
           const turnIndex = byId >= 0 ? byId : len ? ((b.turnIndex % len) + len) % len : 0
 
-          const winner = pickWinner(lib.teams, b.scores, lib.settings.targetScore, b.winnerTeamId)
+          const winner = pickWinner(lib.teams, b.scores, targetOf(lib.settings), b.winnerTeamId)
 
           // 점수판 애니메이션: 가장 크게 바뀐 팀 하나
           let lastScoreEvent = s.lastScoreEvent
@@ -624,8 +632,18 @@ export const useGame = create<GameStore>()(
           return { kind: entry.kind, label: entry.label, reopened: !s.current && !!current, closed: !!s.current && !current }
         },
 
+        finishGame() {
+          const s = get()
+          if (s.current || s.finished) return false
+          if (!leaderIds(libraryNow().teams, s.scores).size) return false
+          sendPlayback({ type: 'pause' })
+          set({ finished: true })
+          return true
+        },
+
         dismissWinner() {
-          set({ winnerDismissed: true })
+          // 진행자가 끝낸 게임도 '계속하기'로 이어서 한다
+          set((s) => ({ winnerDismissed: s.winnerTeamId != null || s.winnerDismissed, finished: false }))
         },
       }
     },
@@ -646,6 +664,7 @@ export const useGame = create<GameStore>()(
         undoStack: s.undoStack,
         winnerTeamId: s.winnerTeamId,
         winnerDismissed: s.winnerDismissed,
+        finished: !!s.finished,
         lastScoreEvent: s.lastScoreEvent,
         questionSeq: s.questionSeq,
       }),
@@ -690,11 +709,12 @@ export const useGame = create<GameStore>()(
  * 그대로 받아 보여주기만 하므로 여기서 고치지 않는다 (진행자 창이 고친 상태가 온다).
  */
 if (!isAudienceWindow) {
-  // 설정에서 팀을 지우거나 순서를 바꾸면 차례가 같은 팀에 남게, 목표 점수가 바뀌면 우승 팀을 다시 판정
+  // 설정에서 팀을 지우거나 순서를 바꾸면 차례가 같은 팀에 남게, 목표 점수·우승 조건이 바뀌면 우승 팀을 다시 판정
   // (되돌리기 기록은 차례를 팀 id로도 기억하므로 따로 고치지 않는다)
   useLibrary.subscribe((lib, prev) => {
     const teamsChanged = lib.teams !== prev.teams
-    if (!teamsChanged && lib.settings.targetScore === prev.settings.targetScore) return
+    const target = targetOf(lib.settings)
+    if (!teamsChanged && target === targetOf(prev.settings)) return
     // (저장된 값 불러오기는 두 store를 만들 때 이미 끝났다: localStorage는 동기)
     const g = useGame.getState()
     if (!g.active) return
@@ -702,9 +722,12 @@ if (!isAudienceWindow) {
     if (teamsChanged) {
       const turnIndex = remapTurnIndex(prev.teams, lib.teams, g.turnIndex)
       if (turnIndex !== g.turnIndex) patch.turnIndex = turnIndex
+      // 끝낸 게임에서 점수를 딴 팀이 모두 지워졌으면 우승 화면을 내린다
+      if (g.finished && !leaderIds(lib.teams, g.scores).size) patch.finished = false
     }
     // 우승 팀이 삭제됐거나 목표 아래가 됐으면 풀고, 우승 팀이 없는데 목표를 넘은 팀이 있으면 그 팀이 우승
-    const winner = pickWinner(lib.teams, g.scores, lib.settings.targetScore, g.winnerTeamId)
+    // (진행자가 끝내는 규칙이면 목표가 없어서 우승 팀도 없다)
+    const winner = pickWinner(lib.teams, g.scores, target, g.winnerTeamId)
     if (winner !== g.winnerTeamId) {
       patch.winnerTeamId = winner
       patch.winnerDismissed = false
@@ -732,6 +755,7 @@ export function gameSnapshot(): SyncedGameState {
     logSeq: s.logSeq,
     winnerTeamId: s.winnerTeamId,
     winnerDismissed: s.winnerDismissed,
+    finished: !!s.finished,
     lastScoreEvent: s.lastScoreEvent,
     questionSeq: s.questionSeq,
   }

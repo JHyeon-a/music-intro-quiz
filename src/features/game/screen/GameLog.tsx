@@ -4,7 +4,7 @@ import { ConfirmDialog, Dialog, PixelButton, inputClass, type ButtonSize } from 
 import { PixelSprite, SPRITES } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
 import { useGame } from '../../../store/game'
-import { songNumber } from '../../../store/gameLogic'
+import { songNumber, winnerShowing } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
 import { toast } from '../../../store/ui'
 import { formatScore, signedPoints } from './gameText'
@@ -56,10 +56,10 @@ function GameLogDialog({ open, onClose, hideUnrevealed }: GameLogDialogProps) {
   const eras = useLibrary((s) => s.settings.eras)
   const [confirm, setConfirm] = useState<LogEntry | null>(null)
   // 기록을 고쳐서 우승 팀이 생기면 기록 창을 닫고 우승 화면을 보여 준다 (두 창이 겹치지 않게)
-  const winnerShowing = useGame((s) => !!s.winnerTeamId && !s.winnerDismissed && !s.current)
+  const showingWinner = useGame(winnerShowing)
   useEffect(() => {
-    if (open && winnerShowing) onClose()
-  }, [open, winnerShowing, onClose])
+    if (open && showingWinner) onClose()
+  }, [open, showingWinner, onClose])
 
   const teamName = (id: Id | 'none') => (id === 'none' ? '아무도 못 맞힘' : (teams.find((t) => t.id === id)?.name ?? '삭제된 팀'))
 

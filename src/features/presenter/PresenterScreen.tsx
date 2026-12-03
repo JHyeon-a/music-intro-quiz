@@ -4,6 +4,7 @@ import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
 import { playSfx } from '../../lib/sfx'
 import { useGame } from '../../store/game'
+import { useLibrary } from '../../store/library'
 import { toast, useUi } from '../../store/ui'
 import { isSyncSupported } from '../../sync/channel'
 import { usePresenterSync } from '../../sync/useSync'
@@ -15,7 +16,7 @@ import { WinnerOverlay } from '../game/WinnerOverlay'
 import { boardCellKey, focusBoard } from '../game/board/boardFocus'
 import { AnswerCard } from '../game/question/AnswerCard'
 import { QuestionControls } from '../game/question/QuestionControls'
-import { MenuButton, NewGameButton, UndoButton } from '../game/screen/GameActions'
+import { EndGameButton, MenuButton, NewGameButton, UndoButton } from '../game/screen/GameActions'
 import { LogButton } from '../game/screen/GameLog'
 import { TargetBadge } from '../game/screen/GameTitle'
 import { ConnectionPill } from './ConnectionPill'
@@ -37,6 +38,7 @@ export function PresenterScreen() {
   const hasQuestion = useGame((s) => s.current != null)
   const cellKey = useGame((s) => (s.current ? boardCellKey(s.current.genreId, s.current.eraId) : null))
   const go = useUi((s) => s.go)
+  const hasTarget = useLibrary((s) => s.settings.winRule !== 'host')
   const visibilityLabelId = useId()
 
   // 진행 버튼(QuestionControls)이 게임 화면 창 준비 여부를 알 수 있게
@@ -119,9 +121,11 @@ export function PresenterScreen() {
           {SYNC_SUPPORTED && <ConnectionPill connected={connected} armed={armed} hidden={hidden} />}
           <TurnBanner editable />
 
-          <div className="hidden xl:block">
-            <TargetBadge />
-          </div>
+          {hasTarget && (
+            <div className="hidden xl:block">
+              <TargetBadge />
+            </div>
+          )}
           <nav aria-label="진행 메뉴" className="ms-auto flex flex-wrap items-center gap-3">
             <PixelButton variant={ready || !SYNC_SUPPORTED ? 'night' : 'gold'} onClick={openAudience}>
               게임 화면 열기
@@ -130,6 +134,7 @@ export function PresenterScreen() {
             <span aria-hidden className="mx-1 hidden h-8 w-0.5 bg-night-500 sm:block" />
             <UndoButton />
             <LogButton hideUnrevealed={false} />
+            <EndGameButton />
             <NewGameButton mode="presenter" />
             <MenuButton />
           </nav>

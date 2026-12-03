@@ -1,7 +1,7 @@
 /**
  * 게임 규칙을 순수 함수로 모아 둔다 (화면·저장소와 무관하게 테스트·재사용 가능).
  */
-import type { GameState, Id, QuestionState, Song, Team } from '../types'
+import type { GameState, Id, QuestionState, Settings, Song, Team } from '../types'
 
 export function emptyGame(): GameState {
   return {
@@ -16,6 +16,7 @@ export function emptyGame(): GameState {
     undoStack: [],
     winnerTeamId: null,
     winnerDismissed: false,
+    finished: false,
     lastScoreEvent: null,
     questionSeq: 0,
   }
@@ -112,17 +113,24 @@ export function remapTurnIndex(before: Team[], after: Team[], turnIndex: number)
   return 0
 }
 
+/** 우승 목표 점수 (진행자가 끝내는 규칙이면 목표가 없어서 null) */
+export function targetOf(settings: Pick<Settings, 'winRule' | 'targetScore'>): number | null {
+  return settings.winRule === 'host' ? null : settings.targetScore
+}
+
 /**
  * 우승 팀 판정. 지금 우승 팀이 아직 목표 점수 이상이면 그대로,
  * 아니면 목표 점수 이상인 팀 중 점수가 가장 높은 팀 (동점이면 prefer, 그다음은 팀 순서). 없으면 null.
+ * 목표가 없으면(target null: 진행자가 끝내는 규칙) 늘 null.
  */
 export function pickWinner(
   teams: Team[],
   scores: Record<Id, number>,
-  target: number,
+  target: number | null,
   current: Id | null,
   prefer?: Id,
 ): Id | null {
+  if (target == null) return null
   if (current && teams.some((t) => t.id === current) && scoreOf(scores, current) >= target) return current
   let best: Id | null = null
   let bestScore = -Infinity
@@ -137,10 +145,23 @@ export function pickWinner(
   return best
 }
 
-/** 1위 팀들 (점수가 0보다 클 때만) */
+/** 1위 팀들 (점수가 0보다 클 때만). 팀 순서대로. */
 export function leaderIds(teams: Team[], scores: Record<Id, number>): Set<Id> {
   const max = Math.max(0, ...teams.map((t) => scoreOf(scores, t.id)))
   return new Set(max > 0 ? teams.filter((t) => scoreOf(scores, t.id) === max).map((t) => t.id) : [])
+}
+
+type WinnerView = Pick<GameState, 'winnerTeamId' | 'winnerDismissed' | 'finished' | 'current'>
+
+/** 우승 화면이 떠 있는지: 목표 점수 우승 팀이 나왔거나(닫지 않았으면) 진행자가 끝냈고, 문제 창이 닫혀 있을 때 */
+export function winnerShowing(s: WinnerView): boolean {
+  return !s.current && (!!s.finished || (s.winnerTeamId != null && !s.winnerDismissed))
+}
+
+/** 우승 화면에 나오는 팀: 진행자가 끝냈으면 그때 1등 모두(공동 우승), 아니면 목표 점수에 닿은 우승 팀 */
+export function shownWinnerIds(teams: Team[], s: Pick<GameState, 'finished' | 'winnerTeamId' | 'scores'>): Id[] {
+  if (s.finished) return [...leaderIds(teams, s.scores)]
+  return s.winnerTeamId != null ? [s.winnerTeamId] : []
 }
 
 /** 팀 순위 (1부터, 동점은 같은 순위) */

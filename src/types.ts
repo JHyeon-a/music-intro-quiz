@@ -38,6 +38,13 @@ export interface Song {
  */
 export type ScoreVisibility = 'all' | 'leader' | 'hidden'
 
+/**
+ * 우승 조건. target: 목표 점수에 먼저 닿은 팀이 바로 우승,
+ * host: 점수와 상관없이 계속하다가 진행자가 '게임 끝내기'를 누를 때 1등(동점이면 공동)이 우승.
+ * 어느 쪽이든 '게임 끝내기'로 그때 1등을 우승으로 하고 끝낼 수 있다.
+ */
+export type WinRule = 'target' | 'host'
+
 export interface Settings {
   genres: Category[]
   eras: Category[]
@@ -47,8 +54,10 @@ export interface Settings {
   pointsPerAnswer: number
   /** 누가 맞혔을 때 하이라이트를 틀어 주는 길이(초). 하이라이트를 넣어 둔 곡만 튼다. */
   highlightSeconds: number
-  /** 이 점수에 먼저 도달한 팀이 우승 */
+  /** 이 점수에 먼저 도달한 팀이 우승 (winRule이 'target'일 때) */
   targetScore: number
+  /** 우승 조건 (예전 저장 데이터에는 없어서 불러올 때 'target'으로 채운다) */
+  winRule: WinRule
   /** 모두가 보는 화면의 점수 공개 범위 (예전 저장 데이터에는 없어서 불러올 때 'all'로 채운다) */
   scoreVisibility: ScoreVisibility
 }
@@ -184,6 +193,11 @@ export interface GameState {
   winnerTeamId: Id | null
   /** 우승 화면을 닫고 계속하는 중 */
   winnerDismissed: boolean
+  /**
+   * 진행자가 '게임 끝내기'로 끝냄: 그때 1등(동점이면 모두)이 우승 화면에 나온다.
+   * 우승 화면의 '계속하기'로 풀린다. 되돌리기 대상은 아니다 (예전 저장 상태에는 없을 수 있다).
+   */
+  finished?: boolean
   lastScoreEvent: ScoreEvent | null
   /** 문제를 열 때마다 증가 */
   questionSeq: number

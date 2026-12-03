@@ -5,7 +5,7 @@ import { Fireworks, PixelSnow } from '../../components/fx'
 import { PixelSprite, SPRITES } from '../../components/pixel'
 import { PixelButton } from '../../components/ui'
 import { useGame } from '../../store/game'
-import { rankOf } from '../../store/gameLogic'
+import { rankOf, scoreOf, shownWinnerIds, winnerShowing } from '../../store/gameLogic'
 import { useLibrary } from '../../store/library'
 import { useUi } from '../../store/ui'
 import { playSfx } from '../../lib/sfx'
@@ -19,16 +19,32 @@ export interface WinnerOverlayProps {
   controls: boolean
 }
 
-/** 목표 점수에 먼저 도달한 팀이 나오면 (문제 창이 닫힌 뒤) 화면 전체에 띄운다 */
+/**
+ * 목표 점수에 먼저 도달한 팀이 나오거나 진행자가 게임을 끝내면 (문제 창이 닫힌 뒤) 화면 전체에 띄운다.
+ * 게임을 끝냈을 때 1등이 동점이면 모두 공동 우승.
+ */
 export function WinnerOverlay({ controls }: WinnerOverlayProps) {
+  const showing = useGame(winnerShowing)
+  const finished = useGame((s) => !!s.finished)
   const winnerTeamId = useGame((s) => s.winnerTeamId)
-  const dismissed = useGame((s) => s.winnerDismissed)
-  const questionOpen = useGame((s) => s.current !== null)
-  const visible = winnerTeamId != null && !dismissed && !questionOpen
+  const scores = useGame((s) => s.scores)
+  const teams = useLibrary((s) => s.teams)
+  const winnerIds = useMemo(
+    () => shownWinnerIds(teams, { finished, winnerTeamId, scores }),
+    [teams, finished, winnerTeamId, scores],
+  )
+  const visible = showing && winnerIds.length > 0
 
   return (
     <AnimatePresence>
-      {visible && <WinnerContent key={winnerTeamId} winnerId={winnerTeamId} controls={controls} />}
+      {visible && (
+        <WinnerContent
+          key={finished ? 'finished' : winnerTeamId}
+          winnerIds={winnerIds}
+          finished={finished}
+          controls={controls}
+        />
+      )}
     </AnimatePresence>
   )
 }
@@ -43,7 +59,17 @@ function tvNameSize(name: string): string {
   const n = [...name].length
   if (n <= 6) return 'text-[length:clamp(2.5rem,min(10vw,12vh),7.5rem)]'
   if (n <= 12) return 'text-[length:clamp(2rem,min(6.5vw,8.5vh),5.5rem)]'
-  return 'text-[length:clamp(1.75rem,min(4.5vw,6vh),4rem)]'
+  if (n <= 24) return 'text-[length:clamp(1.75rem,min(4.5vw,6vh),4rem)]'
+  return 'text-[length:clamp(1.5rem,min(3.2vw,4.5vh),3rem)]'
+}
+
+/** 진행하는 창의 우승 팀 이름 크기: 한 팀이면 크게, 공동 우승으로 이름이 길어질수록 작게 (되도록 한 줄에) */
+function nameSize(name: string, single: boolean): string {
+  if (single) return 'text-[length:clamp(2.75rem,10vw,7.5rem)]'
+  const n = [...name].length
+  if (n <= 8) return 'text-[length:clamp(2.5rem,8vw,6rem)]'
+  if (n <= 16) return 'text-[length:clamp(2rem,5vw,4.25rem)]'
+  return 'text-[length:clamp(1.75rem,3.6vw,3rem)]'
 }
 
 interface RankRow {
@@ -52,7 +78,15 @@ interface RankRow {
   rank: number
 }
 
-function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean }) {
+interface WinnerContentProps {
+  /** 우승 팀 (공동 우승이면 여럿, 팀 순서대로) */
+  winnerIds: readonly Id[]
+  /** 진행자가 게임을 끝냄 (아니면 목표 점수 달성) */
+  finished: boolean
+  controls: boolean
+}
+
+function WinnerContent({ winnerIds, finished, controls }: WinnerContentProps) {
   const teams = useLibrary((s) => s.teams)
   const target = useLibrary((s) => s.settings.targetScore)
   const scores = useGame((s) => s.scores)
@@ -64,17 +98,22 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
   const rootRef = useRef<HTMLDivElement>(null)
   const playedRef = useRef(false)
 
-  const winner = teams.find((t) => t.id === winnerId)
-  const winnerName = winner?.name ?? '우승 팀'
-  const winnerScore = scores[winnerId] ?? 0
+  const single = winnerIds.length === 1
+  const winnerName = winnerIds.map((id) => teams.find((t) => t.id === id)?.name ?? '우승 팀').join(' · ')
+  const winnerScore = scoreOf(scores, winnerIds[0])
+  const headline = finished ? (single ? '최종 1등!' : '공동 우승!') : '목표 점수 달성!'
+  const description = !showScores
+    ? headline
+    : finished
+      ? `${winnerScore}점 · ${headline}`
+      : `${winnerScore}점 · 목표 ${target}점 달성!`
 
-  const ranking = useMemo<RankRow[]>(
-    () =>
-      [...teams]
-        .sort((a, b) => (scores[b.id] ?? 0) - (scores[a.id] ?? 0) || (a.id === winnerId ? -1 : b.id === winnerId ? 1 : 0))
-        .map((t) => ({ team: t, score: scores[t.id] ?? 0, rank: rankOf(teams, scores, t.id) })),
-    [teams, scores, winnerId],
-  )
+  const ranking = useMemo<RankRow[]>(() => {
+    const isWinner = (id: Id) => (winnerIds.includes(id) ? 1 : 0)
+    return [...teams]
+      .sort((a, b) => scoreOf(scores, b.id) - scoreOf(scores, a.id) || isWinner(b.id) - isWinner(a.id))
+      .map((t) => ({ team: t, score: scoreOf(scores, t.id), rank: rankOf(teams, scores, t.id) }))
+  }, [teams, scores, winnerIds])
 
   /* 우승 효과음: 진행하는 창에서만, 한 번만 (게임 화면 창은 같은 스피커라 울리지 않는다) */
   useEffect(() => {
@@ -173,15 +212,15 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
                 tv ? 'mt-[1.6vh] text-[length:clamp(0.875rem,2.2vh,1.5rem)]' : 'mt-5 text-sm sm:text-base'
               }`}
             >
-              WINNER
+              {single ? 'WINNER' : 'WINNERS'}
             </p>
             <h2
               id={titleId}
               className={`max-w-full break-keep font-pixel pixel-crisp font-bold leading-[1.1] text-cream [overflow-wrap:anywhere] [text-shadow:4px_4px_0_var(--color-berry-500)] sm:[text-shadow:6px_6px_0_var(--color-berry-500)] ${
-                tv ? `mt-[1.2vh] line-clamp-2 ${tvNameSize(winnerName)}` : 'mt-3 text-[length:clamp(2.75rem,10vw,7.5rem)]'
+                tv ? `mt-[1.2vh] line-clamp-2 ${tvNameSize(winnerName)}` : `mt-3 ${nameSize(winnerName, single)}`
               }`}
             >
-              <span className="sr-only-text">우승 </span>
+              <span className="sr-only-text">{single ? '우승 ' : '공동 우승 '}</span>
               {winnerName}
             </h2>
             <p
@@ -190,11 +229,11 @@ function WinnerContent({ winnerId, controls }: { winnerId: Id; controls: boolean
                 tv ? 'mt-[1.6vh] text-[length:clamp(1.125rem,3.2vh,2.25rem)]' : 'mt-5 text-lg sm:text-2xl'
               }`}
             >
-              {showScores ? `${winnerScore}점 · 목표 ${target}점 달성!` : '목표 점수 달성!'}
+              {description}
             </p>
           </motion.div>
 
-          {showScores && <RankingTable ranking={ranking} winnerIds={[winnerId]} tv={tv} />}
+          {showScores && <RankingTable ranking={ranking} winnerIds={winnerIds} tv={tv} />}
 
           {controls && (
             <motion.div
