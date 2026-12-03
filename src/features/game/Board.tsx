@@ -4,11 +4,9 @@ import type { Id } from '../../types'
 import { useGame } from '../../store/game'
 import { cellInfo } from '../../store/gameLogic'
 import { useLibrary } from '../../store/library'
-import { toast } from '../../store/ui'
-import { prefersReducedMotion } from '../../lib/motion'
 import { BoardCell } from './board/BoardCell'
 import { BOARD_LABEL } from './board/boardFocus'
-import { playOpenSound } from './question/draw'
+import { openCell } from './screen/gameCommands'
 
 export interface BoardProps {
   /** false면 보기만 (게임 화면 창) */
@@ -38,13 +36,6 @@ const SIZES = {
 /** fill: 줄 하나의 최소·최대 높이 (rem, TV 제외) */
 const FILL_MIN_ROW = 4
 const FILL_MAX_ROW = 9
-
-/** 칸 열기 기본 동작: 랜덤으로 한 곡을 뽑아 문제를 연다 (곡이 여러 개면 공 뽑기 연출과 함께) */
-function openCellDefault(genreId: Id, eraId: Id) {
-  const result = useGame.getState().openCell(genreId, eraId, { draw: !prefersReducedMotion() })
-  if (result === 'ok') playOpenSound()
-  else if (result === 'empty') toast('이 칸에 남은 곡이 없어요', 'error')
-}
 
 /**
  * 게임판: 장르(행) × 연도(열). 칸마다 남은 곡 수를 보여주고,
@@ -90,7 +81,7 @@ export function Board({ interactive, onPick, compact = false, fill = false, tv =
 
   const pick = (genreId: Id, eraId: Id) => {
     if (onPick) onPick(genreId, eraId)
-    else openCellDefault(genreId, eraId)
+    else openCell(genreId, eraId)
   }
 
   return (

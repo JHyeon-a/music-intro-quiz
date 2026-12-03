@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
+import { useId } from 'react'
 import { formatTime } from '../../../lib/time'
-import { useGame } from '../../../store/game'
-import { usePlayerStatus } from '../../../store/playerStatus'
 import { PauseIcon, PlayIcon } from './pixelIcons'
+import { useSeekBar } from './useSeekBar'
 
 export interface PlayerBarProps {
   /** 곡의 인트로 시작 지점 (초) — 재생바에 골드 표시 */
@@ -17,76 +16,10 @@ export interface PlayerBarProps {
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0))
 
-/**
- * 네모 재생 버튼 + 탐색 막대 (아래에 현재 시간 · 시작 지점 · 전체 길이).
- * 막대를 끄는 동안은 끄는 위치를 보여주고, 손을 떼면 그 위치로 이동한다 (키보드는 바로 이동).
- */
+/** 네모 재생 버튼 + 탐색 막대 (아래에 현재 시간 · 시작 지점 · 전체 길이) */
 export function PlayerBar({ songStart, disabled, big = false, onToggle }: PlayerBarProps) {
-  const time = usePlayerStatus((s) => s.time)
-  const duration = usePlayerStatus((s) => s.duration)
-  const state = usePlayerStatus((s) => s.state)
-  const playing = state === 'playing' || state === 'buffering'
+  const { value, max, duration, playing, onPointerDown, onChange } = useSeekBar(songStart, disabled)
   const startId = useId()
-
-  const [drag, setDrag] = useState<number | null>(null)
-  /** 방금 이동한 위치. 플레이어 상태가 따라올 때까지 잠깐 이 값을 보여준다. */
-  const [pending, setPending] = useState<number | null>(null)
-  const dragging = useRef(false)
-  const moved = useRef(false)
-  const dragValue = useRef(0)
-  const removeListeners = useRef<(() => void) | null>(null)
-
-  useEffect(() => {
-    if (pending == null) return
-    const t = window.setTimeout(() => setPending(null), 1000)
-    return () => window.clearTimeout(t)
-  }, [pending])
-
-  useEffect(() => () => removeListeners.current?.(), [])
-
-  const commit = (v: number) => {
-    setDrag(null)
-    setPending(v)
-    useGame.getState().seekTo(v)
-  }
-
-  const onPointerDown = () => {
-    if (disabled) return
-    removeListeners.current?.()
-    dragging.current = true
-    moved.current = false
-    const end = () => {
-      cleanup()
-      dragging.current = false
-      if (moved.current) commit(dragValue.current)
-      else setDrag(null)
-    }
-    const cleanup = () => {
-      window.removeEventListener('pointerup', end)
-      window.removeEventListener('pointercancel', end)
-      removeListeners.current = null
-    }
-    window.addEventListener('pointerup', end)
-    window.addEventListener('pointercancel', end)
-    removeListeners.current = cleanup
-  }
-
-  const onChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const v = Number(e.currentTarget.value)
-    if (!Number.isFinite(v)) return
-    dragValue.current = v
-    if (dragging.current) {
-      moved.current = true
-      setDrag(v)
-    } else {
-      commit(v)
-    }
-  }
-
-  const caughtUp = pending != null && Math.abs(time - pending) < 1.5
-  const shown = drag ?? (pending != null && !caughtUp ? pending : time)
-  const max = duration > 0 ? duration : Math.max(60, songStart + 60)
-  const value = Math.min(max, Math.max(0, shown))
   const thumb = big ? 20 : 16
   /** 막대 위 비율 p 지점의 가로 위치 (네이티브 손잡이 중심과 맞춘다) */
   const at = (p: number) => `calc(${p * 100}% + ${(0.5 - p) * thumb}px)`

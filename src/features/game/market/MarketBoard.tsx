@@ -5,7 +5,7 @@ import { Stall } from './Stall'
 import { TeamSigns } from './TeamSigns'
 
 export interface MarketBoardProps {
-  /** true면 칸을 눌러 문제를 연다 (한 화면 모드) */
+  /** true면 칸을 눌러 문제를 열고, 차례 리본·팀 점수판으로 차례·점수를 고친다 (한 화면 모드) */
   interactive: boolean
   onPick?: (genreId: Id, eraId: Id) => void
 }
@@ -18,9 +18,9 @@ export function MarketBoard({ interactive, onPick }: MarketBoardProps) {
   return (
     <>
       <img src={ART.scene} alt="" aria-hidden="true" style={{ left: 0, top: 0, width: 640, height: 360 }} />
-      <MarketHeader />
+      <MarketHeader editable={interactive} />
       <Stall interactive={interactive} onPick={onPick} />
-      <TeamSigns />
+      <TeamSigns editable={interactive} />
     </>
   )
 }

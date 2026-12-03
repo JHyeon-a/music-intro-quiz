@@ -16,8 +16,7 @@ import { WinnerOverlay } from '../game/WinnerOverlay'
 import { boardCellKey, focusBoard } from '../game/board/boardFocus'
 import { AnswerCard } from '../game/question/AnswerCard'
 import { QuestionControls } from '../game/question/QuestionControls'
-import { EndGameButton, MenuButton, NewGameButton, UndoButton } from '../game/screen/GameActions'
-import { LogButton } from '../game/screen/GameLog'
+import { EndGameButton, LogButton, MenuButton, NewGameButton, UndoButton } from '../game/screen/GameActions'
 import { TargetBadge } from '../game/screen/GameTitle'
 import { ConnectionPill } from './ConnectionPill'
 import { NextTurnPanel } from './NextTurnPanel'
@@ -190,7 +189,7 @@ export function PresenterScreen() {
                 </p>
               )}
               <AnswerCard />
-              <QuestionControls variant="presenter" />
+              <QuestionControls />
             </>
           ) : (
             <NextTurnPanel />

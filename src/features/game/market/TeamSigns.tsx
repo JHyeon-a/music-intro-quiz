@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Id, Team } from '../../../types'
+import { playSfx } from '../../../lib/sfx'
 import { useGame } from '../../../store/game'
 import { leaderIds, targetOf, turnTeam } from '../../../store/gameLogic'
 import { useLibrary } from '../../../store/library'
+import { toast } from '../../../store/ui'
 import { progressSegments, signedPoints } from '../board/format'
 import { useCountUp } from '../board/useCountUp'
 import { useScoreVisibility } from '../useScoreVisibility'
@@ -56,8 +58,9 @@ const NO_LEADERS: ReadonlySet<Id> = new Set()
 /**
  * 팀 표지판 (나무 테 + 짙은 판자, 차례인 팀은 크림색 판 + 깃발, 1위는 산타 모자).
  * 점수가 바뀌면 숫자가 세어 올라가고 "+100"이 떠오른다. 점수 공개 범위를 따른다.
+ * editable(한 화면 모드): 표지판에 마우스를 올리거나 누르면 위에 -100 / +100 버튼이 뜬다.
  */
-export function TeamSigns() {
+export function TeamSigns({ editable = false }: { editable?: boolean }) {
   const teams = useLibrary((s) => s.teams)
   const target = useLibrary((s) => targetOf(s.settings))
   const scores = useGame((s) => s.scores)
@@ -120,6 +123,7 @@ export function TeamSigns() {
             turn={team.id === turnId}
             pops={shownPops.filter((p) => p.teamId === team.id)}
             onPopDone={removePop}
+            editable={editable}
           />
         ))}
       </ul>
@@ -143,6 +147,7 @@ function Sign({
   turn,
   pops,
   onPopDone,
+  editable,
 }: {
   index: number
   team: Team
@@ -157,6 +162,7 @@ function Sign({
   turn: boolean
   pops: Pop[]
   onPopDone: (id: number) => void
+  editable: boolean
 }) {
   const reduce = useReducedMotion()
   const shown = useCountUp(score)
@@ -216,7 +222,14 @@ function Sign({
           style={{ left: px, top: y + h, width: 5, height: STAGE_H - (y + h) }}
         />
       ))}
-      <div className="mk-abs mk-sign" data-turn={turn ? '' : undefined} style={{ left: x, top: y, width: w, height: h }}>
+      <div
+        className="mk-abs mk-sign"
+        data-turn={turn ? '' : undefined}
+        data-edit={editable ? '' : undefined}
+        // 터치 화면: 표지판을 누르면 포커스가 와서 점수 버튼이 뜬다
+        tabIndex={editable ? -1 : undefined}
+        style={{ left: x, top: y, width: w, height: h }}
+      >
         <div
           className="mk-sign-in"
           style={
@@ -341,8 +354,37 @@ function Sign({
         {pops.map((pop) => (
           <ScorePop key={pop.id} pop={pop} onDone={onPopDone} />
         ))}
+
+        {editable && <AdjustButtons team={team} scoreShown={scoreShown} wide={w >= 120} top={compact ? -8 : -18} />}
       </div>
     </li>
+  )
+}
+
+/** 점수 고치기: -100 / +100 (한 번에 정답 하나의 점수만큼). 표지판에 마우스를 올리거나 포커스가 있을 때만 보인다 */
+function AdjustButtons({ team, scoreShown, wide, top }: { team: Team; scoreShown: boolean; wide: boolean; top: number }) {
+  const step = useLibrary((s) => s.settings.pointsPerAnswer)
+  const adjust = (delta: number) => {
+    useGame.getState().adjustScore(team.id, delta)
+    playSfx('select')
+    // 점수를 숨기는 중이면 숫자가 안 바뀌어 보이므로 반영됐다고 알려 준다
+    if (!scoreShown) toast(`${team.name} ${signedPoints(delta)}점 반영했어요`)
+  }
+  return (
+    <div className="mk-adjust" style={{ left: 14, top }}>
+      {[-step, step].map((delta) => (
+        <button
+          key={delta}
+          type="button"
+          className="mk-tag mk-r10"
+          data-gold={delta > 0 ? '' : undefined}
+          aria-label={`${team.name} ${signedPoints(delta)}점`}
+          onClick={() => adjust(delta)}
+        >
+          {wide ? `${delta > 0 ? '+' : '-'}${Math.abs(delta)}` : delta > 0 ? '+' : '-'}
+        </button>
+      ))}
+    </div>
   )
 }
 

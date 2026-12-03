@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Category, Id, LogEntry, Song, Team } from '../../../types'
-import { ConfirmDialog, Dialog, PixelButton, inputClass, type ButtonSize } from '../../../components/ui'
+import { ConfirmDialog, Dialog, PixelButton, inputClass } from '../../../components/ui'
 import { PixelSprite, SPRITES } from '../../../components/pixel'
 import { playSfx } from '../../../lib/sfx'
 import { useGame } from '../../../store/game'
@@ -9,46 +9,13 @@ import { useLibrary } from '../../../store/library'
 import { toast } from '../../../store/ui'
 import { formatScore, signedPoints } from './gameText'
 
-interface LogButtonProps {
-  size?: ButtonSize
-  className?: string
-  /**
-   * 정답을 공개하지 않고 넘어간 곡의 제목을 가릴지.
-   * 한 화면 모드는 모두가 보는 화면이라 가리고(보기 버튼으로 잠깐 확인), 진행자 화면은 보여준다.
-   */
-  hideUnrevealed: boolean
-}
-
-/** "기록" 버튼 + 진행 기록 창 */
-export function LogButton({ size = 'md', className, hideUnrevealed }: LogButtonProps) {
-  const [open, setOpen] = useState(false)
-  const count = useGame((s) => s.log.length)
-  return (
-    <>
-      <PixelButton
-        size={size}
-        className={className}
-        aria-haspopup="dialog"
-        onClick={() => {
-          playSfx('select')
-          setOpen(true)
-        }}
-      >
-        기록
-        {count > 0 && <span className="font-sans text-xs font-semibold text-mist-300">{count}</span>}
-      </PixelButton>
-      <GameLogDialog open={open} onClose={() => setOpen(false)} hideUnrevealed={hideUnrevealed} />
-    </>
-  )
-}
-
 interface GameLogDialogProps {
   open: boolean
   onClose: () => void
   hideUnrevealed: boolean
 }
 
-function GameLogDialog({ open, onClose, hideUnrevealed }: GameLogDialogProps) {
+export function GameLogDialog({ open, onClose, hideUnrevealed }: GameLogDialogProps) {
   const log = useGame((s) => s.log)
   const teams = useLibrary((s) => s.teams)
   const songs = useLibrary((s) => s.songs)

@@ -3,7 +3,9 @@
  * 640×360 무대 안의 논리 픽셀로 그린다 (무대가 통째로 커지므로 1px = 화면의 한 칸).
  * 색은 시안 렌더러(art.js P)와 같은 값.
  */
-.mk-stage {
+/* 색 (무대와 한 화면 모드 진행 매대가 같이 쓴다) */
+.mk-stage,
+.mk-bar {
   --wood-0: #e3b57c;
   --wood-1: #c99258;
   --wood-2: #a97343;
@@ -33,7 +35,8 @@
   --sign-line: #2a1622;
   --wire: #24131a;
   --warm: 255 230 160;
-
+}
+.mk-stage {
   position: absolute;
   left: 0;
   top: 0;
@@ -403,4 +406,391 @@ button.mk-card:focus-visible {
     -2px 0 0 var(--gold-2),
     0 2px 0 var(--gold-2),
     0 -2px 0 var(--gold-2);
+}
+
+/* ---------- 한 화면 모드: 게임판에서 고치기 ---------- */
+/* 팀 점수판: 마우스를 올리거나 누르면 금색 테 + 위에 -100 / +100 */
+.mk-sign[data-edit] {
+  outline: none;
+}
+.mk-sign[data-edit]:hover,
+.mk-sign[data-edit]:has(:focus-visible) {
+  outline: 1px solid var(--gold-1);
+  outline-offset: 1px;
+}
+.mk-adjust {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  gap: 3px;
+  opacity: 0;
+  pointer-events: none;
+}
+.mk-sign[data-edit]:hover .mk-adjust,
+.mk-sign[data-edit]:has(:focus-visible) .mk-adjust {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mk-adjust button {
+  height: 13px;
+  padding: 0 4px;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+.mk-adjust button:hover {
+  --t1: var(--t0);
+}
+.mk-adjust button:active {
+  translate: 0 1px;
+}
+.mk-adjust button:focus-visible {
+  outline: 1px solid var(--cream-0);
+  outline-offset: 2px;
+}
+
+/* 차례 리본: 누르면 차례 바꾸기 */
+.mk-ribbon-edit:hover,
+.mk-ribbon-edit:focus-within {
+  filter: brightness(1.08);
+}
+.mk-ribbon-btn {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mk-ribbon-btn:focus-visible {
+  outline: 1px solid var(--cream-0);
+  outline-offset: 1px;
+}
+.mk-ribbon-hint {
+  right: 8px;
+  top: 27px;
+  height: 11px;
+  padding: 0 3px 0 4px;
+  color: var(--ink);
+  opacity: 0;
+}
+.mk-ribbon-btn:hover .mk-ribbon-hint,
+.mk-ribbon-btn:focus-visible .mk-ribbon-hint {
+  opacity: 1;
+}
+
+/* ---------- 한 화면 모드: 진행 매대 (무대 아래, 같은 픽셀 크기로 키운다) ---------- */
+.mk-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  padding: 16px 8px 7px;
+  font-family: 'Galmuri11', monospace;
+  line-height: 1;
+  color: var(--cream-0);
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  word-break: keep-all;
+  /* 앞판: 짙은 가로 판자 */
+  background: repeating-linear-gradient(var(--wood-5) 0 8px, var(--wood-6) 8px 9px);
+}
+/* 윗판 (게임판일 때 작은 전구, 문제일 때 곡 진행 막대) */
+.mk-bar-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 11px;
+  background: linear-gradient(
+    var(--wood-0) 0 1px,
+    var(--wood-1) 1px 3px,
+    var(--wood-2) 3px 8px,
+    var(--wood-3) 8px 9px,
+    var(--wood-4) 9px 10px,
+    #2a171e 10px 11px
+  );
+}
+/* 문제 중: 곡 위치 막대 + 오른쪽 끝 상태 */
+.mk-bar-beam[data-seek] {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.mk-beam-status {
+  flex-shrink: 0;
+  max-width: 55%;
+  height: 10px;
+  padding: 1px 8px 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 10px/9px 'Galmuri9', 'Galmuri11', monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.mk-beam-status[data-tone='alert'] {
+  color: var(--berry-4);
+}
+.mk-beam-status[data-tone='wait'] {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.mk-bar-bulbs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 10px,
+    #e3727e 10px 12px,
+    transparent 12px 32px,
+    #f9da7f 32px 34px,
+    transparent 34px 54px,
+    #82d6b7 54px 56px,
+    transparent 56px 76px,
+    #ad9be3 76px 78px,
+    transparent 78px 98px,
+    #ef93b0 98px 100px,
+    transparent 100px 110px
+  );
+}
+/* 곡 진행 막대: 사탕 줄무늬가 차오르고 금색 선이 인트로 시작 지점 */
+.mk-seek {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 9px;
+  background: linear-gradient(#1b1229 0 1px, #2b2140 1px 8px, #1a1030 8px 9px);
+}
+.mk-seek[data-off] {
+  opacity: 0.55;
+}
+.mk-seek-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 8px;
+  background-repeat: repeat-x;
+}
+.mk-seek-start {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 9px;
+  background: var(--gold-1);
+}
+.mk-seek input {
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.mk-seek input:disabled {
+  cursor: default;
+}
+.mk-seek:has(input:focus-visible) {
+  outline: 1px solid var(--cream-0);
+  outline-offset: 1px;
+}
+
+/* 한 줄로 두고, 버튼이 많으면 왼쪽 묶음 안에서 줄을 바꾼다 (오른쪽 묶음은 늘 오른쪽 끝) */
+.mk-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mk-bar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 4px;
+  min-width: 0;
+}
+.mk-bar-mid {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 120px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  text-align: center;
+}
+.mk-bar-note {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 10px/10px 'Galmuri9', 'Galmuri11', monospace;
+  color: var(--cream-2);
+  text-shadow: 0 1px 0 var(--shade);
+}
+.mk-bar-label {
+  font: 700 12px/12px 'Galmuri11', monospace;
+  color: var(--gold-1);
+  text-shadow: 0 1px 0 var(--shade);
+  white-space: nowrap;
+}
+
+.mk-bar-group[data-end] {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+.mk-bar-note[data-gold],
+.mk-bar-big [data-gold] {
+  color: var(--gold-1);
+}
+.mk-bar-label:has(.mk-blink) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mk-bar-result {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+}
+.mk-bar-big {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  font: 700 12px/12px 'Galmuri11', monospace;
+  color: var(--cream-0);
+  text-shadow: 0 1px 0 var(--shade);
+  white-space: nowrap;
+}
+/* 매대 안쪽: 최소 높이(가장 많은 줄)보다 버튼이 적으면 가운데에 */
+.mk-bar-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+/* 매대 높이를 재려고 몰래 그리는 줄 */
+.mk-bar-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.mk-btn-icon {
+  display: flex;
+}
+
+/* 매대 버튼: 꼬리표 모양 (.mk-tag와 같이 쓴다) + 아래 그림자 */
+.mk-btn {
+  position: relative;
+  flex-shrink: 0;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 8px;
+  border: 0;
+  font: 400 12px/12px 'Galmuri11', monospace;
+  white-space: nowrap;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow:
+    0 -2px 0 -1px var(--ol-a),
+    -2px 0 0 -1px var(--ol-a),
+    0 2px 0 -1px var(--ol-b),
+    2px 0 0 -1px var(--ol-b),
+    0 3px 0 -1px var(--shade);
+}
+.mk-btn[data-bold] {
+  font-weight: 700;
+}
+.mk-btn[data-wide] {
+  min-width: 56px;
+}
+.mk-btn[data-kind='gold'] {
+  --t0: var(--gold-0);
+  --t1: var(--gold-1);
+  --t2: var(--gold-3);
+  --ol-a: var(--gold-5);
+  --ol-b: var(--gold-4);
+  color: #4a2a1c;
+}
+.mk-btn[data-kind='berry'] {
+  --t0: var(--berry-1);
+  --t1: var(--berry-2);
+  --t2: var(--berry-3);
+  --ol-a: var(--berry-5);
+  --ol-b: var(--berry-4);
+  color: var(--cream-0);
+}
+.mk-btn[data-kind='snow'] {
+  --t0: #f6f8ff;
+  --t1: #c9d2f1;
+  --t2: #8e98d0;
+  --ol-a: #585f9c;
+  --ol-b: #717bb8;
+  color: #2d2a4a;
+}
+/* 한 번 들은 길이 */
+.mk-btn[data-kind='heard'] {
+  --t0: var(--cream-2);
+  --t1: var(--cream-3);
+  --t2: var(--cream-4);
+  --ol-a: var(--cream-5);
+  --ol-b: var(--cream-5);
+  color: var(--cream-5);
+}
+.mk-btn:hover:not([aria-disabled]) {
+  --t1: var(--t0);
+}
+.mk-btn:active:not([aria-disabled]) {
+  translate: 0 1px;
+}
+.mk-btn:focus-visible {
+  outline: 1px solid var(--cream-0);
+  outline-offset: 2px;
+}
+.mk-btn[aria-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+/* 단축키 표시 */
+.mk-key {
+  display: inline-block;
+  height: 11px;
+  padding: 1px 2px 0;
+  font: 400 10px/10px 'Galmuri9', 'Galmuri11', monospace;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 0.85;
+}
+/* 버튼 위 작은 깃발 ("차례") */
+.mk-btn-flag {
+  position: absolute;
+  right: 3px;
+  top: -8px;
+  height: 11px;
+  padding: 0 3px 0 4px;
+  color: var(--cream-0);
+}
+.mk-blink {
+  width: 3px;
+  height: 3px;
+  background: var(--gold-1);
+  animation: mk-blink 1s steps(1) infinite;
+}
+@keyframes mk-blink {
+  50% {
+    opacity: 0;
+  }
 }

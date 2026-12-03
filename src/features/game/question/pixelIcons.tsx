@@ -54,3 +54,34 @@ export function DiceIcon({ scale = 2, className }: PixelIconProps) {
 export function NoteIcon({ scale = 2, className }: PixelIconProps) {
   return <PixelSprite sprite={NOTE} scale={scale} className={className} />
 }
+
+const MENU = glyph(['XXXXXXX', '.......', 'XXXXXXX', '.......', 'XXXXXXX'])
+const UNDO = glyph(['..X....', '.XX....', 'XXXXXX.', '.XX...X', '..X...X', '......X', '..XXXX.'])
+const LOG = glyph(['XXXXXX', 'X....X', 'X.XX.X', 'X....X', 'X.XX.X', 'X....X', 'XXXXXX'])
+const FLAG = glyph(['XXXXXX', 'XX.X.X', 'X.X.XX', 'XXXXXX', 'X.....', 'X.....', 'X.....'])
+const STAR = glyph(['...X...', '..XXX..', 'XXXXXXX', '.XXXXX.', '..XXX..', '.XX.XX.', '.X...X.'])
+
+/** ☰ 메뉴 */
+export function MenuIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={MENU} scale={scale} className={className} />
+}
+
+/** ↶ 되돌리기 */
+export function UndoIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={UNDO} scale={scale} className={className} />
+}
+
+/** 기록 (종이) */
+export function LogIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={LOG} scale={scale} className={className} />
+}
+
+/** 깃발 (게임 끝내기) */
+export function FlagIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={FLAG} scale={scale} className={className} />
+}
+
+/** 별 (정답 공개) */
+export function StarIcon({ scale = 2, className }: PixelIconProps) {
+  return <PixelSprite sprite={STAR} scale={scale} className={className} />
+}
